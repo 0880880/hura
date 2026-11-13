@@ -110,6 +110,11 @@ constexpr inline std::string_view substr(Module &mod, Node &node) {
                           mod.tokens_len[node.start_token]};
 }
 
+constexpr inline std::string_view substr(Module &mod, const Node &node) {
+  return std::string_view{mod.tokens_ptr[node.start_token],
+                          mod.tokens_len[node.start_token]};
+}
+
 void process(std::latch &sync) {
 
   Module &mod = Compiler::get_module();
@@ -129,8 +134,10 @@ void process(std::latch &sync) {
       i--;
       continue;
     } else if (nodes.nodes[i].kind == NONTERMINAL_ID_IMPORT_S) {
-      Node &lib_node = nodes.nodes[i - 4];
-      Node &mod_node = nodes.nodes[i - 2];
+      const Node &lib_node =
+          Parser::as<Parser::ImportNode>(nodes.nodes[i]).library();
+      const Node &mod_node =
+          Parser::as<Parser::ImportNode>(nodes.nodes[i]).mod();
       mod.imports.emplace_back(substr(mod, lib_node), substr(mod, mod_node));
     } else if (nodes.nodes[i].kind == NONTERMINAL_ID_STRUCT_S) {
       // find details
