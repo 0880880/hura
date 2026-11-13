@@ -122,7 +122,8 @@ void process(std::latch &sync) {
 
   dump(nodes, mod.tokens_kind, mod.tokens_ptr, mod.tokens_len, nodes.len - 1);
 
-  for (size_t i = nodes.len - 1; i > 0;) {
+  size_t i = nodes.len - 1;
+  while (true) {
     if (nodes.nodes[i].kind == NONTERMINAL_ID_PROGRAM ||
         nodes.nodes[i].kind == NONTERMINAL_ID_TL_STATEMENT) {
       i--;
@@ -138,7 +139,11 @@ void process(std::latch &sync) {
     } else {
       std::cout << "Skipping " << kind_name(nodes.nodes[i].kind) << std::endl;
     }
-    i -= nodes.nodes[i].subtree_size;
+    size_t sz = nodes.nodes[i].subtree_size;
+    if (sz > i) {
+      break;
+    }
+    i -= sz;
   }
 
   sync.arrive_and_wait();

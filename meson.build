@@ -20,7 +20,7 @@ gen_inc = include_directories('.')
 llvm_dep = dependency(
   'llvm',
   version: '>= 17',
-  modules: ['core', 'support', 'irreader'],
+  modules: ['core', 'support', 'irreader', 'passes', 'target', 'mc', 'native'],
   static: false,
 )
 
@@ -57,6 +57,7 @@ parser_builder = executable(
   native: true,
 )
 
+# Outputs: [0] = .ll (LLVM IR), [1] = .h
 lexer_gen = custom_target(
   'lexer_gen',
   input: 'specs/lexer.def',
@@ -78,11 +79,31 @@ parser_gen = custom_target(
   depend_files: files('include/error.hpp'),
 )
 
-proj_dep = declare_dependency(
-  include_directories: [inc, gen_inc],
-  sources: [lexer_gen, parser_gen],
+clang = find_program('clang')
+obj_ext = host_machine.system() == 'windows' ? 'obj' : 'o'
+
+lexer_obj = custom_target(
+  'lexer_obj',
+  input: lexer_gen[0],
+  output: 'lexer.' + obj_ext,
+  command: [clang, '-c', '-O2', '@INPUT@', '-o', '@OUTPUT@'],
 )
 
+parser_obj = custom_target(
+  'parser_obj',
+  input: parser_gen[0],
+  output: 'parser.' + obj_ext,
+  command: [clang, '-c', '-O2', '@INPUT@', '-o', '@OUTPUT@'],
+)
+
+proj_dep = declare_dependency(
+  include_directories: [inc, gen_inc],
+  sources: [lexer_gen[1], parser_gen[1]],
+)
+
+# ---------------------------------------------------------------------------
+# Application
+# ---------------------------------------------------------------------------
 app_sources = files(
   'src/compiler.cpp',
   'src/error.cpp',
@@ -105,8 +126,8 @@ endif
 executable(
   'app',
   app_sources,
-  lexer_gen[0],
-  parser_gen[0],
+  lexer_obj,
+  parser_obj,
   dependencies: app_deps,
   cpp_args: app_args,
 )

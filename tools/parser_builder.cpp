@@ -25,6 +25,7 @@
 #include <llvm/IR/Type.h>
 #include <llvm/IR/Verifier.h>
 #include <llvm/MC/TargetRegistry.h>
+#include <llvm/Support/TargetSelect.h>
 #include <llvm/Support/raw_ostream.h>
 #include <llvm/Target/TargetMachine.h>
 #include <llvm/TargetParser/Host.h>
@@ -552,7 +553,7 @@ private:
           header_file << "inline const " << target << " &" << def.name
                       << "Node::" << name << "() const {\n";
           header_file << "    const " << def.name << "Node *i = this-1;\n";
-          for (size_t j = 0; j < i; j++) {
+          for (size_t j = 0; j + 1 + i < def.g.size(); j++) {
             header_file << "    i -= i->subtree_size;\n";
           }
           header_file << "    return *static_cast<const " << target
@@ -572,6 +573,10 @@ private:
     context = std::make_unique<llvm::LLVMContext>();
 
     mod = std::make_unique<llvm::Module>("parser", *context);
+
+    llvm::InitializeNativeTarget();
+    llvm::InitializeNativeTargetAsmPrinter();
+    llvm::InitializeNativeTargetAsmParser();
 
     std::string err;
     std::string triple_str = llvm::sys::getDefaultTargetTriple();
