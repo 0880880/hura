@@ -79,13 +79,17 @@ struct Production {
 
 struct GrammarDefinition {
   std::string name;
+  std::string alternate_name;
   std::string from;
   std::vector<Production> g;
   std::vector<std::optional<std::string>> names;
+  bool has_alternates;
 
   constexpr size_t real_size() const {
     return (g.size() == 1 && g[0].is_epsilon) ? 0 : g.size();
   }
+
+  bool operator==(const GrammarDefinition &) const = default;
 };
 
 struct LRItem {
@@ -429,9 +433,10 @@ private:
         << "\n"
            "struct Node {\n"
            "  uint8_t kind;\n"
+           "  uint8_t alt_idx;\n"
+           "  uint8_t children_count;\n"
            "  size_t start_token;\n"
            "  size_t end_token;\n"
-           "  uint8_t children_count;\n"
            "  uint32_t subtree_size;\n"
            "#ifdef __cplusplus\n"
            "  bool is_empty() const {return children_count == 0;}\n"
@@ -498,6 +503,11 @@ private:
 
     std::set<std::string> multi_set;
     for (const GrammarDefinition &def : grammar_definitions) {
+      if (def.from == start || def.real_size() == 0) {
+        continue;
+      }
+      header_file << "\nstruct " << def.name << "_" << def.alternate_name
+                  << "Node;\n";
       if (!multi_set.contains(def.from)) {
         multi_set.insert(def.from);
       } else {
@@ -507,12 +517,73 @@ private:
     }
     multi_set.clear();
     for (const GrammarDefinition &def : grammar_definitions) {
+      if (def.from == start || def.real_size() == 0) {
+        continue;
+      }
       if (!multi_set.contains(def.from)) {
         multi_set.insert(def.from);
       } else {
         continue;
       }
+      header_file << "enum class " << def.name << "Alt : uint8_t {\n";
+      bool first = true;
+      {
+        size_t i = 0;
+        for (const GrammarDefinition &o : grammar_definitions) {
+          if (o.from == def.from) {
+            if (!first) {
+              header_file << ",\n";
+            }
+            first = false;
+            std::string up = o.real_size() == 0 ? "EPSILON" : o.alternate_name;
+            for (size_t i = 0; i < up.length() && o.real_size() > 0; ++i) {
+              up[i] = std::toupper(o.alternate_name[i]);
+            }
+            header_file << "    " << up << " = " << i;
+            ++i;
+          }
+        }
+      }
+      header_file << "\n};\n\n";
       header_file << "\nstruct " << def.name << "Node : View<" << def.name
+                  << "Node> {\n";
+      if (def.has_alternates) {
+        header_file << "    " << def.name << "Alt alt() const;\n\n";
+        for (const GrammarDefinition &o : grammar_definitions) {
+          if (o.from == def.from && o.real_size() > 0) {
+            header_file << "    const " << def.name << "_" << o.alternate_name
+                        << "Node &" << o.alternate_name << "() const;\n";
+          }
+        }
+      } else {
+        for (size_t i = 0; i < def.names.size(); i++) {
+          if (def.names[i]) {
+            const std::string &name = def.names[i].value();
+            std::string target = "TokenNode";
+            if (!def.g[i].is_terminal && !def.g[i].is_epsilon) {
+              for (const GrammarDefinition &o : grammar_definitions) {
+                if (o.from == def.g[i].value) {
+                  target = o.name + "Node";
+                  break;
+                }
+              }
+            }
+            header_file << "    const " << target << " &" << name
+                        << "() const;\n";
+          }
+        }
+      }
+      header_file << "};\n";
+    }
+    for (const GrammarDefinition &def : grammar_definitions) {
+      if (def.from == start || def.real_size() == 0) {
+        continue;
+      }
+      if (!def.has_alternates) {
+        continue;
+      }
+      header_file << "\nstruct " << def.name << "_" << def.alternate_name
+                  << "Node : View<" << def.name << "_" << def.alternate_name
                   << "Node> {\n";
       for (size_t i = 0; i < def.names.size(); i++) {
         if (def.names[i]) {
@@ -526,39 +597,93 @@ private:
               }
             }
           }
-          header_file << "const " << target << " &" << name << "() const;";
+          header_file << "     const " << target << " &" << name
+                      << "() const;\n";
         }
       }
       header_file << "};\n";
     }
     multi_set.clear();
     for (const GrammarDefinition &def : grammar_definitions) {
+      if (def.from == start || def.real_size() == 0) {
+        continue;
+      }
       if (!multi_set.contains(def.from)) {
         multi_set.insert(def.from);
       } else {
         continue;
       }
-      for (size_t i = 0; i < def.names.size(); i++) {
-        if (def.names[i]) {
-          const std::string &name = def.names[i].value();
-          std::string target = "TokenNode";
-          if (!def.g[i].is_terminal && !def.g[i].is_epsilon) {
-            for (const GrammarDefinition &o : grammar_definitions) {
-              if (o.from == def.g[i].value) {
-                target = o.name + "Node";
-                break;
+      if (def.has_alternates) {
+        header_file << "inline " << def.name << "Alt " << def.name
+                    << "Node::alt() const {\n";
+        header_file << "    return static_cast<" << def.name
+                    << "Alt>(alt_idx);\n";
+        header_file << "}\n\n";
+        for (const GrammarDefinition &o : grammar_definitions) {
+          if (o.from == def.from && o.real_size() > 0) {
+            header_file << "inline const " << o.name << "_" << o.alternate_name
+                        << "Node &" << def.name << "Node::" << o.alternate_name
+                        << "() const {\n";
+            header_file << "    return as<" << o.name << "_" << o.alternate_name
+                        << "Node>(*this);\n";
+            header_file << "}\n\n";
+          }
+        }
+      }
+      if (def.has_alternates) {
+        for (const GrammarDefinition &o : grammar_definitions) {
+          if (o.from != def.from || o.real_size() == 0) {
+            continue;
+          }
+          for (size_t i = 0; i < o.names.size(); i++) {
+            if (o.names[i]) {
+              const std::string &name = o.names[i].value();
+              std::string target = "TokenNode";
+              if (!o.g[i].is_terminal && !o.g[i].is_epsilon) {
+                for (const GrammarDefinition &other : grammar_definitions) {
+                  if (other.from == o.g[i].value) {
+                    target = other.name + "Node";
+                    break;
+                  }
+                }
               }
+              header_file << "inline const " << target << " &" << def.name
+                          << "_" << o.alternate_name << "Node::" << name
+                          << "() const {\n";
+              header_file << "    const " << o.name << "_" << o.alternate_name
+                          << "Node *i = this-1;\n";
+              for (size_t j = 0; j + 1 + i < o.g.size(); j++) {
+                header_file << "    i -= i->subtree_size;\n";
+              }
+              header_file << "    return *static_cast<const " << target
+                          << " *>(static_cast<const Node *>(i));";
+              header_file << "\n}\n\n";
             }
           }
-          header_file << "inline const " << target << " &" << def.name
-                      << "Node::" << name << "() const {\n";
-          header_file << "    const " << def.name << "Node *i = this-1;\n";
-          for (size_t j = 0; j + 1 + i < def.g.size(); j++) {
-            header_file << "    i -= i->subtree_size;\n";
+        }
+      } else {
+        for (size_t i = 0; i < def.names.size(); i++) {
+          if (def.names[i]) {
+            const std::string &name = def.names[i].value();
+            std::string target = "TokenNode";
+            if (!def.g[i].is_terminal && !def.g[i].is_epsilon) {
+              for (const GrammarDefinition &o : grammar_definitions) {
+                if (o.from == def.g[i].value) {
+                  target = o.name + "Node";
+                  break;
+                }
+              }
+            }
+            header_file << "inline const " << target << " &" << def.name
+                        << "Node::" << name << "() const {\n";
+            header_file << "    const " << def.name << "Node *i = this-1;\n";
+            for (size_t j = 0; j + 1 + i < def.g.size(); j++) {
+              header_file << "    i -= i->subtree_size;\n";
+            }
+            header_file << "    return *static_cast<const " << target
+                        << " *>(static_cast<const Node *>(i));";
+            header_file << "\n}\n\n";
           }
-          header_file << "    return *static_cast<const " << target
-                      << " *>(static_cast<const Node *>(i));";
-          header_file << "\n}\n";
         }
       }
     }
@@ -601,13 +726,14 @@ private:
 
     // Node {
     // ui8 kind;
+    // ui8 alt_idx
+    // ui8 children_count;
     // size start;
     // size end;
-    // ui8 children_count;
     // ui32 subtree_size;
     // }
-    std::vector<llvm::Type *> node_body = {i8_type, size_type, size_type,
-                                           i8_type, i32_type};
+    std::vector<llvm::Type *> node_body = {i8_type,   i8_type,   i8_type,
+                                           size_type, size_type, i32_type};
     node_type = llvm::StructType::create(*context, "Node");
     node_type->setBody(node_body);
 
@@ -700,7 +826,8 @@ private:
     mod->print(dest, nullptr);
   }
 
-  void setup_state(size_t idx, const DFAState &_, llvm::IRBuilder<> &builder) {
+  void setup_state(size_t idx, const DFAState & /* unused */,
+                   llvm::IRBuilder<> &builder) {
 
     StateIRData data;
 
@@ -775,7 +902,6 @@ private:
 
     llvm::Value *kind_ptr =
         builder.CreateInBoundsGEP(i8_type, fn_param_tokens, i);
-
     {
       llvm::Value *len = builder.CreateLoad(
           size_type, builder.CreateStructGEP(storage_type, fn_param_out, 1),
@@ -789,7 +915,7 @@ private:
             builder.CreateInBoundsGEP(node_type, sp, idx, "nodes.idx");
         llvm::Value *subtree_size = builder.CreateLoad(
             i32_type,
-            builder.CreateStructGEP(node_type, child, 4, "peek.subtree.ptr"));
+            builder.CreateStructGEP(node_type, child, 5, "peek.subtree.ptr"));
         idx = builder.CreateSub(
             idx, builder.CreateZExt(subtree_size, size_type, "extend_subtree"));
       }
@@ -798,7 +924,22 @@ private:
           parent,
           llvm::ConstantInt::get(
               i8_type, nonterminal_id_map[rules[rule_idx].from] + 128),
-          0);
+          0, "node.kind");
+      uint8_t alt_idx = 0;
+      const GrammarDefinition &target_def = grammar_definitions[rule_idx];
+      for (const GrammarDefinition &def : grammar_definitions) {
+        if (&def == &target_def) {
+          break;
+        }
+        if (def.from == target_def.from) {
+          ++alt_idx;
+        }
+      }
+      parent = builder.CreateInsertValue(
+          parent, llvm::ConstantInt::get(i8_type, alt_idx), 1, "node.alt_idx");
+      parent = builder.CreateInsertValue(
+          parent, llvm::ConstantInt::get(i8_type, rules[rule_idx].pop_count), 2,
+          "node.children_count");
       parent = builder.CreateInsertValue(
           parent,
           rules[rule_idx].pop_count > 0
@@ -814,12 +955,12 @@ private:
                                                    0, "get_out_ptr")),
                             builder.CreateAdd(
                                 idx, llvm::ConstantInt::get(size_type, 1))),
-                        1, "nodes[idx].start_token")))
+                        3, "nodes[idx].start_token")))
               : (builder.CreateSub(
                     builder.CreatePtrToInt(kind_ptr, size_type),
                     builder.CreatePtrToInt(fn_param_tokens, size_type),
                     "kind_ptrdiff")),
-          1);
+          3, "node.start_token");
       parent = builder.CreateInsertValue(
           parent,
           rules[rule_idx].pop_count > 0
@@ -834,18 +975,15 @@ private:
                                               storage_type, fn_param_out, 0)),
                             builder.CreateSub(
                                 len, llvm::ConstantInt::get(size_type, 1))),
-                        2, "nodes[len-1].end_token")))
+                        4, "nodes[len-1].end_token")))
               : (builder.CreateSub(
                     builder.CreatePtrToInt(kind_ptr, size_type),
                     builder.CreatePtrToInt(fn_param_tokens, size_type),
                     "kind_ptrdiff")),
-          2);
+          4, "node.end_token");
       parent = builder.CreateInsertValue(
-          parent, llvm::ConstantInt::get(i8_type, rules[rule_idx].pop_count),
-          3);
-      parent = builder.CreateInsertValue(
-          parent, builder.CreateTrunc(builder.CreateSub(len, idx), i32_type),
-          4);
+          parent, builder.CreateTrunc(builder.CreateSub(len, idx), i32_type), 5,
+          "node.subtree_size");
 
       push_storage(builder, node_type, fn_param_out, parent);
     }
@@ -986,19 +1124,21 @@ private:
       node = builder.CreateInsertValue(
           node, llvm::ConstantInt::get(i8_type, k.token_kind), 0,
           "node.insert.kind");
+      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i8_type, 0),
+                                       1, "node.insert.alt_idx");
+      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i8_type, 0),
+                                       2, "node.insert.children_count");
       node = builder.CreateInsertValue(
           node,
           (builder.CreateSub(builder.CreatePtrToInt(kind_ptr, size_type),
                              builder.CreatePtrToInt(fn_param_tokens, size_type),
                              "kind_ptrdiff")),
-          1, "node.insert.start_token");
-      node = builder.CreateInsertValue(node, increment, 2,
+          3, "node.insert.start_token");
+      node = builder.CreateInsertValue(node, increment, 4,
                                        "node.insert.end_token");
-      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i8_type, 0),
-                                       3, "node.insert.children_count");
       node =
           builder.CreateInsertValue(node, llvm::ConstantInt::get(i32_type, 1),
-                                    4, "node.insert.subtree_size");
+                                    5, "node.insert.subtree_size");
       push_storage(builder, node_type, fn_param_out, node);
       builder.CreateBr(states_data[v].start_bb);
       sw->addCase(llvm::ConstantInt::get(i8_type, k.token_kind, false, true),
@@ -1414,9 +1554,9 @@ public:
 
     create_GOTO();
 
-    emit_ir(out_ir);
-
     write_header(out_header);
+
+    emit_ir(out_ir);
   }
 
   void write_mermaid(const std::string out = "parser.mmd") {
@@ -1467,12 +1607,31 @@ public:
 
       std::vector<std::string> ors = split_by_string(parts[1], " | ");
       std::vector<std::string> def_name = split_by_string(parts[0], ":");
+      int alt_idx = 0;
       for (const std::string &s : ors) {
+        std::string alt_name = "";
+        size_t offset = 0;
+        if (!s.empty() && s[0] == '%') {
+          size_t end = s.find('%', 1);
+          if (end != std::string::npos) {
+            alt_name = s.substr(1, end - 1);
+            offset = end + 1;
+          }
+        }
+        if (alt_name == "") {
+          alt_name = "alt" + std::to_string(alt_idx);
+          ++alt_idx;
+        }
         GrammarDefinition def{};
         def.from = def_name[0];
         def.name = def_name.size() == 2 ? def_name[1] : def_name[0];
-        std::vector<std::string> prods = split_by_string(s, " ");
+        def.alternate_name = alt_name;
+        def.has_alternates = ors.size() > 1;
+        std::vector<std::string> prods = split_by_string(s.substr(offset), " ");
         for (const std::string &p : prods) {
+          if (p.empty()) {
+            continue;
+          }
           std::vector<std::string> names = split_by_string(p, ":");
           if (s == "ε") {
             def.g.push_back(Production::epsilon());
