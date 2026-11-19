@@ -243,3 +243,6 @@ public main() -> i32 fails{MATHERR} {
 - IR codegen
 - Exporting symbols, version, name, hash, generics into .hmeta inside object files using memory dump
 - Import back with mmap
+
+### v2 - Promises (Not concurrency)
+`@...`
