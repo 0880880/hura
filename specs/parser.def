@@ -69,7 +69,7 @@ PRIMARY:Primary -> %number% NUMBER | %ch% CHAR | %string% STRING | %boolean% BOO
 
 FN_MODS:FunctionMods -> %is_extern% EXTERN | %is_op% OPERATOR:op | %is_extern_op% EXTERN OPERATOR:op
 OPT_EXTERN:ExternOpt -> %has% EXTERN | ε
-VISIBILITY:Visibility -> %public% PUBLIC | %private% PRIVATE
+VISIBILITY:Visibility -> %_public% PUBLIC | %_private% PRIVATE
 
 BLOCK:Block -> LBRACE CODES:codes RBRACE
 
