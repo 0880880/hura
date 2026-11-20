@@ -526,7 +526,7 @@ private:
       } else {
         continue;
       }
-      header_file << "enum class " << def.name << "Alt : uint8_t {\n";
+      header_file << "enum class " << def.name << "Kind : uint8_t {\n";
       bool first = true;
       {
         size_t i = 0;
@@ -549,9 +549,11 @@ private:
       header_file << "\nstruct " << def.name << "Node : View<" << def.name
                   << "Node> {\n";
       if (def.has_alternates) {
-        header_file << "    " << def.name << "Alt alt() const;\n\n";
+        header_file << "    [[clang::always_inline]]\n";
+        header_file << "    " << def.name << "Kind kind() const;\n\n";
         for (const GrammarDefinition &o : grammar_definitions) {
           if (o.from == def.from && o.real_size() > 0) {
+            header_file << "    [[clang::always_inline]]\n";
             header_file << "    const " << def.name << "_" << o.alternate_name
                         << "Node &" << o.alternate_name << "() const;\n";
           }
@@ -569,6 +571,7 @@ private:
                 }
               }
             }
+            header_file << "    [[clang::always_inline]]\n";
             header_file << "    const " << target << " &" << name
                         << "() const;\n";
           }
@@ -598,7 +601,8 @@ private:
               }
             }
           }
-          header_file << "     const " << target << " &" << name
+          header_file << "    [[clang::always_inline]]\n";
+          header_file << "    const " << target << " &" << name
                       << "() const;\n";
         }
       }
@@ -615,23 +619,32 @@ private:
         continue;
       }
       if (def.has_alternates) {
-        header_file << "inline " << def.name << "Alt " << def.name
-                    << "Node::alt() const {\n";
+        header_file << "[[clang::always_inline]]\n";
+        header_file << "inline " << def.name << "Kind " << def.name
+                    << "Node::kind() const {\n";
         header_file << "    return static_cast<" << def.name
-                    << "Alt>(alt_idx);\n";
+                    << "Kind>(alt_idx);\n";
         header_file << "}\n\n";
         for (const GrammarDefinition &o : grammar_definitions) {
           if (o.from == def.from && o.real_size() > 0) {
+            std::string up = o.real_size() == 0 ? "EPSILON" : o.alternate_name;
+            for (size_t i = 0; i < up.length() && o.real_size() > 0; ++i) {
+              up[i] = std::toupper(o.alternate_name[i]);
+            }
+            header_file << "[[clang::always_inline]]\n";
             header_file << "inline const " << o.name << "_" << o.alternate_name
                         << "Node &" << def.name << "Node::" << o.alternate_name
                         << "() const {\n";
+            header_file << "#ifdef CHECK_NODE_KIND\n";
+            header_file << "    if (kind() != " << o.name << "Kind::" << up
+                        << ") [[unlikely]] {\n";
+            header_file << "throw std::runtime_error(\"kind() != " << o.name
+                        << "Kind::" << up << "\");\n}\n";
             header_file << "    return as<" << o.name << "_" << o.alternate_name
                         << "Node>(*this);\n";
             header_file << "}\n\n";
           }
         }
-      }
-      if (def.has_alternates) {
         for (const GrammarDefinition &o : grammar_definitions) {
           if (o.from != def.from || o.real_size() == 0) {
             continue;
@@ -648,6 +661,7 @@ private:
                   }
                 }
               }
+              header_file << "[[clang::always_inline]]\n";
               header_file << "inline const " << target << " &" << def.name
                           << "_" << o.alternate_name << "Node::" << name
                           << "() const {\n";
@@ -675,6 +689,7 @@ private:
                 }
               }
             }
+            header_file << "[[clang::always_inline]]\n";
             header_file << "inline const " << target << " &" << def.name
                         << "Node::" << name << "() const {\n";
             header_file << "    const " << def.name << "Node *i = this-1;\n";
@@ -987,7 +1002,8 @@ private:
       parent = builder.CreateInsertValue(
           parent, llvm::ConstantInt::get(i8_type, alt_idx), 5, "node.alt_idx");
       parent = builder.CreateInsertValue(
-          parent, llvm::ConstantInt::get(i8_type, rules[rule_idx].pop_count), 6, "node.children_count");
+          parent, llvm::ConstantInt::get(i8_type, rules[rule_idx].pop_count), 6,
+          "node.children_count");
 
       push_storage(builder, node_type, fn_param_out, parent);
     }
