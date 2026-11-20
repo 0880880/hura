@@ -432,12 +432,13 @@ private:
     header_file
         << "\n"
            "struct Node {\n"
+           "  size_t start_token;\n"
+           "  size_t end_token;\n"
+           "  void *user_data;\n"
+           "  uint32_t subtree_size;\n"
            "  uint8_t kind;\n"
            "  uint8_t alt_idx;\n"
            "  uint8_t children_count;\n"
-           "  size_t start_token;\n"
-           "  size_t end_token;\n"
-           "  uint32_t subtree_size;\n"
            "#ifdef __cplusplus\n"
            "  bool is_empty() const {return children_count == 0;}\n"
            "  const Node &operator [](size_t idx) const {\n"
@@ -725,15 +726,16 @@ private:
     void_type = llvm::Type::getVoidTy(*context);
 
     // Node {
+    // size start;
+    // size end;
+    // ptr user_data;
+    // ui32 subtree_size;
     // ui8 kind;
     // ui8 alt_idx
     // ui8 children_count;
-    // size start;
-    // size end;
-    // ui32 subtree_size;
     // }
-    std::vector<llvm::Type *> node_body = {i8_type,   i8_type,   i8_type,
-                                           size_type, size_type, i32_type};
+    std::vector<llvm::Type *> node_body = {
+        size_type, size_type, ptr_type, i32_type, i8_type, i8_type, i8_type};
     node_type = llvm::StructType::create(*context, "Node");
     node_type->setBody(node_body);
 
@@ -920,26 +922,7 @@ private:
             idx, builder.CreateZExt(subtree_size, size_type, "extend_subtree"));
       }
       llvm::Value *parent = llvm::UndefValue::get(node_type);
-      parent = builder.CreateInsertValue(
-          parent,
-          llvm::ConstantInt::get(
-              i8_type, nonterminal_id_map[rules[rule_idx].from] + 128),
-          0, "node.kind");
-      uint8_t alt_idx = 0;
-      const GrammarDefinition &target_def = grammar_definitions[rule_idx];
-      for (const GrammarDefinition &def : grammar_definitions) {
-        if (&def == &target_def) {
-          break;
-        }
-        if (def.from == target_def.from) {
-          ++alt_idx;
-        }
-      }
-      parent = builder.CreateInsertValue(
-          parent, llvm::ConstantInt::get(i8_type, alt_idx), 1, "node.alt_idx");
-      parent = builder.CreateInsertValue(
-          parent, llvm::ConstantInt::get(i8_type, rules[rule_idx].pop_count), 2,
-          "node.children_count");
+
       parent = builder.CreateInsertValue(
           parent,
           rules[rule_idx].pop_count > 0
@@ -955,12 +938,12 @@ private:
                                                    0, "get_out_ptr")),
                             builder.CreateAdd(
                                 idx, llvm::ConstantInt::get(size_type, 1))),
-                        3, "nodes[idx].start_token")))
+                        0, "nodes[idx].start_token")))
               : (builder.CreateSub(
                     builder.CreatePtrToInt(kind_ptr, size_type),
                     builder.CreatePtrToInt(fn_param_tokens, size_type),
                     "kind_ptrdiff")),
-          3, "node.start_token");
+          0, "node.start_token");
       parent = builder.CreateInsertValue(
           parent,
           rules[rule_idx].pop_count > 0
@@ -975,15 +958,36 @@ private:
                                               storage_type, fn_param_out, 0)),
                             builder.CreateSub(
                                 len, llvm::ConstantInt::get(size_type, 1))),
-                        4, "nodes[len-1].end_token")))
+                        1, "nodes[len-1].end_token")))
               : (builder.CreateSub(
                     builder.CreatePtrToInt(kind_ptr, size_type),
                     builder.CreatePtrToInt(fn_param_tokens, size_type),
                     "kind_ptrdiff")),
-          4, "node.end_token");
+          1, "node.end_token");
       parent = builder.CreateInsertValue(
-          parent, builder.CreateTrunc(builder.CreateSub(len, idx), i32_type), 5,
+          parent, llvm::Constant::getNullValue(ptr_type), 2, "node.user_data");
+      parent = builder.CreateInsertValue(
+          parent, builder.CreateTrunc(builder.CreateSub(len, idx), i32_type), 3,
           "node.subtree_size");
+      parent = builder.CreateInsertValue(
+          parent,
+          llvm::ConstantInt::get(
+              i8_type, nonterminal_id_map[rules[rule_idx].from] + 128),
+          4, "node.kind");
+      uint8_t alt_idx = 0;
+      const GrammarDefinition &target_def = grammar_definitions[rule_idx];
+      for (const GrammarDefinition &def : grammar_definitions) {
+        if (&def == &target_def) {
+          break;
+        }
+        if (def.from == target_def.from) {
+          ++alt_idx;
+        }
+      }
+      parent = builder.CreateInsertValue(
+          parent, llvm::ConstantInt::get(i8_type, alt_idx), 5, "node.alt_idx");
+      parent = builder.CreateInsertValue(
+          parent, llvm::ConstantInt::get(i8_type, rules[rule_idx].pop_count), 6,
 
       push_storage(builder, node_type, fn_param_out, parent);
     }
@@ -1121,24 +1125,28 @@ private:
       builder.CreateStore(increment, i_alloca);
 
       llvm::Value *node = llvm::UndefValue::get(node_type);
-      node = builder.CreateInsertValue(
-          node, llvm::ConstantInt::get(i8_type, k.token_kind), 0,
-          "node.insert.kind");
-      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i8_type, 0),
-                                       1, "node.insert.alt_idx");
-      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i8_type, 0),
-                                       2, "node.insert.children_count");
+
       node = builder.CreateInsertValue(
           node,
           (builder.CreateSub(builder.CreatePtrToInt(kind_ptr, size_type),
                              builder.CreatePtrToInt(fn_param_tokens, size_type),
                              "kind_ptrdiff")),
-          3, "node.insert.start_token");
-      node = builder.CreateInsertValue(node, increment, 4,
+          0, "node.insert.start_token");
+      node = builder.CreateInsertValue(node, increment, 1,
                                        "node.insert.end_token");
+      node = builder.CreateInsertValue(node,
+                                       llvm::Constant::getNullValue(ptr_type),
+                                       2, "node.insert.user_data");
       node =
           builder.CreateInsertValue(node, llvm::ConstantInt::get(i32_type, 1),
-                                    5, "node.insert.subtree_size");
+                                    3, "node.insert.subtree_size");
+      node = builder.CreateInsertValue(
+          node, llvm::ConstantInt::get(i8_type, k.token_kind), 4,
+          "node.insert.kind");
+      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i8_type, 0),
+                                       5, "node.insert.alt_idx");
+      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i8_type, 0),
+                                       6, "node.insert.children_count");
       push_storage(builder, node_type, fn_param_out, node);
       builder.CreateBr(states_data[v].start_bb);
       sw->addCase(llvm::ConstantInt::get(i8_type, k.token_kind, false, true),
