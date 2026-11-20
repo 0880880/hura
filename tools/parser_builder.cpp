@@ -987,7 +987,7 @@ private:
       parent = builder.CreateInsertValue(
           parent, llvm::ConstantInt::get(i8_type, alt_idx), 5, "node.alt_idx");
       parent = builder.CreateInsertValue(
-          parent, llvm::ConstantInt::get(i8_type, rules[rule_idx].pop_count), 6,
+          parent, llvm::ConstantInt::get(i8_type, rules[rule_idx].pop_count), 6, "node.children_count");
 
       push_storage(builder, node_type, fn_param_out, parent);
     }
