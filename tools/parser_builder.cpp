@@ -619,7 +619,6 @@ private:
         continue;
       }
       if (def.has_alternates) {
-        header_file << "[[clang::always_inline]]\n";
         header_file << "inline " << def.name << "Kind " << def.name
                     << "Node::kind() const {\n";
         header_file << "    return static_cast<" << def.name
@@ -631,7 +630,6 @@ private:
             for (size_t i = 0; i < up.length() && o.real_size() > 0; ++i) {
               up[i] = std::toupper(o.alternate_name[i]);
             }
-            header_file << "[[clang::always_inline]]\n";
             header_file << "inline const " << o.name << "_" << o.alternate_name
                         << "Node &" << def.name << "Node::" << o.alternate_name
                         << "() const {\n";
@@ -640,6 +638,7 @@ private:
                         << ") [[unlikely]] {\n";
             header_file << "throw std::runtime_error(\"kind() != " << o.name
                         << "Kind::" << up << "\");\n}\n";
+            header_file << "#endif\n";
             header_file << "    return as<" << o.name << "_" << o.alternate_name
                         << "Node>(*this);\n";
             header_file << "}\n\n";
@@ -661,7 +660,6 @@ private:
                   }
                 }
               }
-              header_file << "[[clang::always_inline]]\n";
               header_file << "inline const " << target << " &" << def.name
                           << "_" << o.alternate_name << "Node::" << name
                           << "() const {\n";
@@ -689,7 +687,6 @@ private:
                 }
               }
             }
-            header_file << "[[clang::always_inline]]\n";
             header_file << "inline const " << target << " &" << def.name
                         << "Node::" << name << "() const {\n";
             header_file << "    const " << def.name << "Node *i = this-1;\n";
