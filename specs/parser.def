@@ -67,7 +67,7 @@ PM_OP:PtrMemOp -> %dot% DOT | %deref% RIGHTARROW
 ARGS:Args -> %single% EXPR:get | %more% ARGS:rest COMMA EXPR:last
 PRIMARY:Primary -> %number% NUMBER | %ch% CHAR | %string% STRING | %boolean% BOOL | %identifier% IDENTIFIER | %_error% ERROR | %group% LPAREN EXPR:expr RPAREN
 
-FN_MODS:FunctionMods -> %is_extern% EXTERN | %is_op% OPERATOR:op | %is_extern_op% EXTERN OPERATOR:op
+FN_MODS:FunctionMods -> %is_extern% EXTERN | %is_op% OPERATOR:op
 OPT_EXTERN:ExternOpt -> %has% EXTERN | ε
 VISIBILITY:Visibility -> %_public% PUBLIC | %_private% PRIVATE
 
