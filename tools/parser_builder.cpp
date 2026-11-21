@@ -549,11 +549,11 @@ private:
       header_file << "\nstruct " << def.name << "Node : View<" << def.name
                   << "Node> {\n";
       if (def.has_alternates) {
-        header_file << "    [[clang::always_inline]]\n";
+        header_file << "    [[gnu:pure]] [[clang::always_inline]]\n";
         header_file << "    " << def.name << "Kind kind() const;\n\n";
         for (const GrammarDefinition &o : grammar_definitions) {
           if (o.from == def.from && o.real_size() > 0) {
-            header_file << "    [[clang::always_inline]]\n";
+            header_file << "    [[gnu:pure]] [[clang::always_inline]]\n";
             header_file << "    const " << def.name << "_" << o.alternate_name
                         << "Node &" << o.alternate_name << "() const;\n";
           }
@@ -571,7 +571,7 @@ private:
                 }
               }
             }
-            header_file << "    [[clang::always_inline]]\n";
+            header_file << "    [[gnu:pure]] [[clang::always_inline]]\n";
             header_file << "    const " << target << " &" << name
                         << "() const;\n";
           }
@@ -601,7 +601,7 @@ private:
               }
             }
           }
-          header_file << "    [[clang::always_inline]]\n";
+          header_file << "    [[gnu:pure]] [[clang::always_inline]]\n";
           header_file << "    const " << target << " &" << name
                       << "() const;\n";
         }
