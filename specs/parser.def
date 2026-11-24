@@ -30,8 +30,8 @@ COMPTIME_OPT:ComptimeOpt -> %has% COMPTIME | ε
 FN_NAME:FunctionName -> %normal% IDENTIFIER:get | %operation% FN_OPS:get | %deconstructor% TILDE IDENTIFIER:name | %generic% IDENTIFIER:name LCHEV METATYPES:metatypes RCHEV
 FN_OPS:FunctionOps -> %index% LBRACKET RBRACKET | %plus% PLUS | %minus% MINUS | %times% TIMES | %divide% DIVIDE | %increment% INCREMENT | %decrement% DECREMENT | %deconstructor% TILDE | %_xor% XOR | %excl% EXCL | %ampersand% AMPERSAND | %vertline% VERTLINE | %logicaland% LOGICALAND | %logicalor% LOGICALOR
 
-FN_RETURNS:FunctionReturns -> %has% RIGHTARROW FN_RETURN_PARTS | ε
-FN_RETURN_PARTS:FunctionReturnParts -> %type% TYPE | %errors% FAILS LBRACE ERRORS RBRACE | %type_errors% TYPE FAILS LBRACE ERRORS RBRACE
+FN_RETURNS:FunctionReturns -> %has% RIGHTARROW FN_RETURN_PARTS:get | ε
+FN_RETURN_PARTS:FunctionReturnParts -> %type% TYPE:get | %errors% FAILS LBRACE ERRORS:get RBRACE | %type_errors% TYPE:_type FAILS LBRACE ERRORS:errors RBRACE
 
 ERRORS:Errors -> %_error% ERROR:get | %more% ERRORS:errors COMMA ERROR:error
 ERROR:Error -> DOLLAR IDENTIFIER:error_code DOLLAR
