@@ -78,5 +78,5 @@ CODES:Codes -> %has% CODES:more CODE_STATEMENT:code | ε
 TYPE:Type -> %normal% TYPE_BASE:base TYPE_SUFFIX:suffix | %generic% TYPE_BASE:base LCHEV METATYPES:metatypes RCHEV TYPE_SUFFIX:suffix
 TYPES:Types -> %single% TYPE:get | %more% TYPES:rest COMMA TYPE:last
 METATYPES:Metatypes -> %single% IDENTIFIER:get | %more% METATYPES:rest COMMA IDENTIFIER:last
-TYPE_BASE:TypeBase -> %builtin% BUILTIN_TYPE | %usertype% IDENTIFIER
-TYPE_SUFFIX:TypeSuffix -> %ptr_type% TIMES TYPE_SUFFIX | %ref_type% AMPERSAND TYPE_SUFFIX | %nullable_type% QUESTION | %slice_type% LBRACKET NUMBER RBRACKET TYPE_SUFFIX | ε
+TYPE_BASE:TypeBase -> %builtin% BUILTIN_TYPE:get | %usertype% IDENTIFIER:get
+TYPE_SUFFIX:TypeSuffix -> %ptr_type% TIMES TYPE_SUFFIX:next | %ref_type% AMPERSAND TYPE_SUFFIX:next | %nullable_type% QUESTION | %slice_type% LBRACKET NUMBER:size RBRACKET TYPE_SUFFIX:next | ε
