@@ -79,4 +79,4 @@ TYPE:Type -> %normal% TYPE_BASE:base TYPE_SUFFIX:suffix | %generic% TYPE_BASE:ba
 TYPES:Types -> %single% TYPE:get | %more% TYPES:rest COMMA TYPE:last
 METATYPES:Metatypes -> %single% IDENTIFIER:get | %more% METATYPES:rest COMMA IDENTIFIER:last
 TYPE_BASE:TypeBase -> %builtin% BUILTIN_TYPE:get | %usertype% IDENTIFIER:get
-TYPE_SUFFIX:TypeSuffix -> %ptr_type% TIMES TYPE_SUFFIX:next | %ref_type% AMPERSAND TYPE_SUFFIX:next | %nullable_type% QUESTION | %slice_type% LBRACKET NUMBER:size RBRACKET TYPE_SUFFIX:next | ε
+TYPE_SUFFIX:TypeSuffix -> %ptr_type% TIMES TYPE_SUFFIX:next | %ref_type% AMPERSAND TYPE_SUFFIX:next | %nullable_type% QUESTION | %slice_type% LBRACKET RBRACKET TYPE_SUFFIX:next | %array_type% LBRACKET NUMBER:size RBRACKET TYPE_SUFFIX:next | ε
