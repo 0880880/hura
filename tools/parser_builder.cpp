@@ -467,6 +467,10 @@ private:
     header_file << "\nnamespace Parser {\n";
 
     header_file
+        << "template<class T, class... Ts>\n"
+           "constexpr bool is_child_type = (std::is_same_v<T, Ts> || ...);\n";
+
+    header_file
         << "template <class Derived>\n"
            "struct View : Node {\n"
            "    View()                       = delete;\n"
@@ -537,8 +541,8 @@ private:
             }
             first = false;
             std::string up = o.real_size() == 0 ? "EPSILON" : o.alternate_name;
-            for (size_t i = 0; i < up.length() && o.real_size() > 0; ++i) {
-              up[i] = std::toupper(o.alternate_name[i]);
+            for (size_t j = 0; j < up.length() && o.real_size() > 0; ++j) {
+              up[j] = std::toupper(o.alternate_name[j]);
             }
             header_file << "    " << up << " = " << i;
             ++i;
@@ -549,15 +553,31 @@ private:
       header_file << "\nstruct " << def.name << "Node : View<" << def.name
                   << "Node> {\n";
       if (def.has_alternates) {
-        header_file << "    [[gnu:pure]] [[clang::always_inline]]\n";
-        header_file << "    " << def.name << "Kind kind() const;\n\n";
+        header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
+        header_file << "    " << def.name << "Kind kind() const noexcept;\n\n";
+        std::string allowed_types = "";
         for (const GrammarDefinition &o : grammar_definitions) {
           if (o.from == def.from && o.real_size() > 0) {
-            header_file << "    [[gnu:pure]] [[clang::always_inline]]\n";
+            header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
             header_file << "    const " << def.name << "_" << o.alternate_name
-                        << "Node &" << o.alternate_name << "() const;\n";
+                        << "Node &" << o.alternate_name
+                        << "() const noexcept;\n";
+            allowed_types += ", " + def.name + "_" + o.alternate_name + "Node";
           }
         }
+
+        header_file << "    template<class T>\n"
+                       "    [[gnu::pure]] [[clang::always_inline]]\n"
+                       "    const T* try_as() const noexcept {\n"
+                       "        static_assert(is_child_type<T"
+                    << allowed_types
+                    << ">);"
+                       "        if (alt_idx != T::KIND) {\n"
+                       "            return nullptr;\n"
+                       "        }\n"
+                       "        return static_cast<const T*>(static_cast<const "
+                       "Node *>(this));\n"
+                       "    }\n";
       } else {
         for (size_t i = 0; i < def.names.size(); i++) {
           if (def.names[i]) {
@@ -571,14 +591,15 @@ private:
                 }
               }
             }
-            header_file << "    [[gnu:pure]] [[clang::always_inline]]\n";
+            header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
             header_file << "    const " << target << " &" << name
-                        << "() const;\n";
+                        << "() const noexcept;\n";
           }
         }
       }
       header_file << "};\n";
     }
+
     for (const GrammarDefinition &def : grammar_definitions) {
       if (def.from == start || def.real_size() == 0) {
         continue;
@@ -589,6 +610,13 @@ private:
       header_file << "\nstruct " << def.name << "_" << def.alternate_name
                   << "Node : View<" << def.name << "_" << def.alternate_name
                   << "Node> {\n";
+      std::string up = def.alternate_name;
+      for (size_t j = 0; j < up.length(); ++j) {
+        up[j] = std::toupper(def.alternate_name[j]);
+      }
+      header_file << "\nstatic constexpr uint8_t KIND = "
+                  << "static_cast<uint8_t>(" << def.name << "Kind::" << up
+                  << ");\n";
       for (size_t i = 0; i < def.names.size(); i++) {
         if (def.names[i]) {
           const std::string &name = def.names[i].value();
@@ -601,13 +629,14 @@ private:
               }
             }
           }
-          header_file << "    [[gnu:pure]] [[clang::always_inline]]\n";
+          header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
           header_file << "    const " << target << " &" << name
-                      << "() const;\n";
+                      << "() const noexcept;\n";
         }
       }
       header_file << "};\n";
     }
+
     multi_set.clear();
     for (const GrammarDefinition &def : grammar_definitions) {
       if (def.from == start || def.real_size() == 0) {
@@ -620,7 +649,7 @@ private:
       }
       if (def.has_alternates) {
         header_file << "inline " << def.name << "Kind " << def.name
-                    << "Node::kind() const {\n";
+                    << "Node::kind() const noexcept {\n";
         header_file << "    return static_cast<" << def.name
                     << "Kind>(alt_idx);\n";
         header_file << "}\n\n";
@@ -632,7 +661,7 @@ private:
             }
             header_file << "inline const " << o.name << "_" << o.alternate_name
                         << "Node &" << def.name << "Node::" << o.alternate_name
-                        << "() const {\n";
+                        << "() const noexcept {\n";
             header_file << "#ifdef CHECK_NODE_KIND\n";
             header_file << "    if (kind() != " << o.name << "Kind::" << up
                         << ") [[unlikely]] {\n";
@@ -662,7 +691,7 @@ private:
               }
               header_file << "inline const " << target << " &" << def.name
                           << "_" << o.alternate_name << "Node::" << name
-                          << "() const {\n";
+                          << "() const noexcept {\n";
               header_file << "    const " << o.name << "_" << o.alternate_name
                           << "Node *i = this-1;\n";
               for (size_t j = 0; j + 1 + i < o.g.size(); j++) {
@@ -688,7 +717,7 @@ private:
               }
             }
             header_file << "inline const " << target << " &" << def.name
-                        << "Node::" << name << "() const {\n";
+                        << "Node::" << name << "() const noexcept {\n";
             header_file << "    const " << def.name << "Node *i = this-1;\n";
             for (size_t j = 0; j + 1 + i < def.g.size(); j++) {
               header_file << "    i -= i->subtree_size;\n";
