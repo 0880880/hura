@@ -1,4 +1,30 @@
 #include "type.hpp"
+#include "compiler.hpp"
+#include "parse_data.h"
+#include "parser.h"
+
+#include <mutex>
+
+Symbol StringInterner::intern(std::string_view s) {
+  {
+    std::shared_lock l(mu);
+    if (auto it = map.find(s); it != map.end())
+      return it->second;
+  }
+  std::unique_lock l(mu);
+  if (auto it = map.find(s); it != map.end())
+    return it->second;
+  auto &str = storage.emplace_back(s);
+  Symbol id = by_id.size();
+  by_id.push_back(str);
+  map.emplace(str, id);
+  return id;
+}
+
+std::string_view StringInterner::get(Symbol s) {
+  std::shared_lock l(mu);
+  return by_id[s];
+}
 
 TypeRef TypeInterner::intern(const Type &candidate) {
   const uint64_t h = detail::hash_type(candidate);
@@ -34,12 +60,20 @@ TypeRef TypeInterner::make_primitive(Type::Kind k) {
   return intern({.kind = k});
 }
 
+TypeRef TypeInterner::make_nullable(TypeRef inner) {
+  return intern({.kind = Type::Kind::Nullable, .inner = inner});
+}
+
 TypeRef TypeInterner::make_pointer(TypeRef inner) {
   return intern({.kind = Type::Kind::Pointer, .inner = inner});
 }
 
 TypeRef TypeInterner::make_reference(TypeRef inner) {
   return intern({.kind = Type::Kind::Reference, .inner = inner});
+}
+
+TypeRef TypeInterner::make_slice(TypeRef elem) {
+  return intern({.kind = Type::Kind::Slice, .inner = elem});
 }
 
 TypeRef TypeInterner::make_array(TypeRef elem, uint64_t len) {
@@ -49,4 +83,45 @@ TypeRef TypeInterner::make_array(TypeRef elem, uint64_t len) {
 TypeRef TypeInterner::make_func(TypeRef ret,
                                 std::span<const Type *const> params) {
   return intern({.kind = Type::Kind::Func, .inner = ret, .params = params});
+}
+
+TypeRef TypeInterner::make_user(DeclId id,
+                                std::span<const Type *const> generic_args) {
+  Type t{.kind = Type::Kind::UserType,
+         .payload = id.value(),
+         .params = generic_args};
+  return intern(t);
+}
+
+LocalDeclId DeclTable::declare(UserTypeDecl::Kind k, Symbol name) {
+  std::unique_lock l(mu);
+
+  if (auto it = by_name.find(name); it != by_name.end()) {
+    return it->second;
+  }
+
+  LocalDeclId id = static_cast<LocalDeclId>(decls.size());
+  decls.emplace_back(UserTypeDecl{
+      .kind = k,
+      .name = name,
+  });
+
+  by_name.emplace(name, id);
+  return id;
+}
+
+LocalDeclId DeclTable::find(Symbol name) {
+  std::shared_lock l(mu);
+
+  auto it = by_name.find(name);
+  if (it == by_name.end()) {
+    throw std::runtime_error("Unknown type declaration");
+  }
+
+  return it->second;
+}
+
+UserTypeDecl &DeclTable::get(LocalDeclId id) {
+  std::shared_lock l(mu);
+  return decls[id];
 }

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "parser.h"
 #include <array>
 #include <cstdint>
 #include <deque>
@@ -7,8 +8,36 @@
 #include <mutex>
 #include <shared_mutex>
 #include <span>
+#include <unordered_map>
 #include <unordered_set>
+#include <vector>
 
+using Symbol = uint32_t;
+using LocalDeclId = uint32_t;
+
+struct DeclId {
+  uint32_t mod;
+  LocalDeclId local;
+
+  constexpr uint64_t value() const { return (uint64_t(mod) << 32) | local; }
+
+  static constexpr DeclId from(uint64_t value) {
+    return {.mod = uint32_t(value >> 32), .local = LocalDeclId(value)};
+  }
+
+  bool operator==(const DeclId &) const = default;
+};
+
+class StringInterner {
+  std::shared_mutex mu;
+  std::unordered_map<std::string_view, Symbol> map;
+  std::deque<std::string> storage;
+  std::vector<std::string_view> by_id;
+
+public:
+  Symbol intern(std::string_view s);
+  std::string_view get(Symbol s);
+};
 
 struct Type {
   enum class Kind : uint8_t {
@@ -19,6 +48,9 @@ struct Type {
     MetaType,
     UserType,
     Array,
+    Slice,
+    Nullable,
+    Boolean,
     Func,
     I8,
     I16,
@@ -59,10 +91,12 @@ inline uint64_t round64(uint64_t acc, uint64_t input) {
   acc = rotl(acc, 31);
   return acc * P1;
 }
+
 inline uint64_t merge(uint64_t acc, uint64_t val) {
   acc ^= round64(0, val);
   return acc * P1 + P4;
 }
+
 inline uint64_t avalanche(uint64_t h) {
   h ^= h >> 33;
   h *= P2;
@@ -71,6 +105,7 @@ inline uint64_t avalanche(uint64_t h) {
   h ^= h >> 32;
   return h;
 }
+
 inline uint64_t hash_type(const Type &t) {
   uint64_t h = P5;
   h = merge(h, static_cast<uint64_t>(t.kind));
@@ -81,6 +116,7 @@ inline uint64_t hash_type(const Type &t) {
   h += 8 * (2 + t.params.size());
   return avalanche(h);
 }
+
 inline bool type_eq(const Type &a, const Type &b) {
   return a.kind == b.kind && a.payload == b.payload && a.inner == b.inner &&
          std::equal(a.params.begin(), a.params.end(), b.params.begin(),
@@ -119,11 +155,67 @@ class TypeInterner {
 public:
   TypeRef make_primitive(Type::Kind k);
 
+  TypeRef make_nullable(TypeRef inner);
+
   TypeRef make_pointer(TypeRef inner);
 
   TypeRef make_reference(TypeRef inner);
 
+  TypeRef make_slice(TypeRef elem);
+
   TypeRef make_array(TypeRef elem, uint64_t len);
 
   TypeRef make_func(TypeRef ret, std::span<const Type *const> params);
+
+  TypeRef make_user(DeclId id, std::span<const Type *const> generic_args = {});
 };
+
+TypeRef parse_type(const Parser::TypeNode &node);
+
+struct Field {
+  Symbol name;
+  TypeRef type;
+  uint32_t offset;
+};
+
+struct UserTypeDecl {
+  enum class Kind : uint8_t { Struct, Enum } kind;
+  Symbol name;
+  std::vector<Field> fields = {};
+  std::vector<Symbol> generic_params = {};
+  bool complete = false;
+  uint64_t size = 0, align = 0;
+};
+
+class DeclTable {
+  std::shared_mutex mu;
+  std::deque<UserTypeDecl> decls;
+  std::unordered_map<Symbol, LocalDeclId> by_name;
+
+public:
+  DeclTable() = default;
+
+  DeclTable(const DeclTable &) = delete;
+  DeclTable &operator=(const DeclTable &) = delete;
+
+  DeclTable(DeclTable &&other) noexcept {
+    std::unique_lock lock(other.mu);
+
+    decls = std::move(other.decls);
+    by_name = std::move(other.by_name);
+  }
+
+  LocalDeclId declare(UserTypeDecl::Kind k, Symbol name);
+  LocalDeclId find(Symbol name);
+  UserTypeDecl &get(LocalDeclId id);
+};
+
+inline TypeInterner &types() {
+  static TypeInterner *inst = new TypeInterner;
+  return *inst;
+}
+
+inline StringInterner &strings() {
+  static StringInterner *inst = new StringInterner;
+  return *inst;
+}
