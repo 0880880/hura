@@ -109,6 +109,8 @@ app_sources = files(
   'src/error.cpp',
   'src/main.cpp',
   'src/type.cpp',
+  'src/parse_data.cpp',
+  'src/export.cpp',
 )
 
 app_deps = [proj_dep, llvm_inc_link, dependency('mio')]
