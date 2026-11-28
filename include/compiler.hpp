@@ -19,8 +19,11 @@ private:
   mio::mmap_source mm;
 
 public:
+  const uint32_t id;
+
   const std::filesystem::path path;
   std::string_view view;
+  DeclTable decls;
   std::vector<Export> exports = {};
   std::vector<Import> imports = {};
 
@@ -28,7 +31,19 @@ public:
   std::vector<const char *> tokens_ptr;
   std::vector<size_t> tokens_len;
 
-  Module(std::filesystem::path &path) : path(path) {
+  Module(const Module &) = delete;
+  Module &operator=(const Module &) = delete;
+
+  Module(Module &&other) noexcept
+      : starts(std::move(other.starts)), mm(std::move(other.mm)), id(other.id),
+        path(std::move(other.path)), view(other.view),
+        decls(std::move(other.decls)), exports(std::move(other.exports)),
+        imports(std::move(other.imports)),
+        tokens_kind(std::move(other.tokens_kind)),
+        tokens_ptr(std::move(other.tokens_ptr)),
+        tokens_len(std::move(other.tokens_len)) {}
+
+  Module(uint32_t id, std::filesystem::path &path) : id(id), path(path) {
     std::error_code ec;
     if (std::filesystem::file_size(path, ec) == 0 && !ec) {
       return;

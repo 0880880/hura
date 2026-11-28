@@ -2,6 +2,7 @@
 
 #include "base.h"
 #include "lexer.h"
+#include "parse_data.h"
 #include "parser.h"
 
 #include <assert.h>
@@ -30,13 +31,14 @@ std::string_view Module::get_line(size_t line) const {
   return view.substr(start, end - start);
 }
 
+static uint32_t mods = 0;
 static thread_local size_t current_file;
 static std::vector<Module> modules;
 
 Module &Compiler::get_module() { return modules[current_file]; }
 
 void Compiler::schedule(std::filesystem::path &path) {
-  modules.push_back(Module(path));
+  modules.push_back(Module(mods++, path));
 }
 
 inline void lex(std::vector<uint8_t> &tokens_kind,
@@ -105,16 +107,6 @@ void dump(const Nodes &n, std::vector<uint8_t> &tokens_kind,
   }
 }
 
-constexpr inline std::string_view substr(Module &mod, Node &node) {
-  return std::string_view{mod.tokens_ptr[node.start_token],
-                          mod.tokens_len[node.start_token]};
-}
-
-constexpr inline std::string_view substr(Module &mod, const Node &node) {
-  return std::string_view{mod.tokens_ptr[node.start_token],
-                          mod.tokens_len[node.start_token]};
-}
-
 void process(std::latch &sync) {
 
   Module &mod = Compiler::get_module();
@@ -140,9 +132,45 @@ void process(std::latch &sync) {
           Parser::as<Parser::ImportNode>(nodes.nodes[i]).mod();
       mod.imports.emplace_back(substr(mod, lib_node), substr(mod, mod_node));
     } else if (nodes.nodes[i].kind == NONTERMINAL_ID_STRUCT_S) {
-      // find details
+      const Parser::StructNode &struct_node =
+          Parser::as<Parser::StructNode>(nodes.nodes[i]);
+      StructExport exp;
+      switch (struct_node.name().kind()) {
+      case Parser::StructNameKind::NORMAL:
+        exp.name = substr(mod, struct_node.name().normal().name());
+        break;
+      case Parser::StructNameKind::GENERIC:
+        throw std::runtime_error("[Export]: Generic struct not supported yet");
+        break;
+      }
+      exp.visible =
+          struct_node.visibility().kind() == Parser::VisibilityKind::_PUBLIC;
+      const Parser::StructMembersNode *members = &struct_node.members();
+      while (members->kind() == Parser::StructMembersKind::HAS) {
+        const Parser::StructMemberNode &m = members->has().member();
+        if (auto *func = m.try_as<Parser::StructMember_functionNode>()) {
+          exp.functions.push_back(FunctionExport(mod, func->get()));
+        } else if (auto *var = m.try_as<Parser::StructMember_variableNode>()) {
+          exp.vars.push_back(StructExport::Var{
+              parse_type(mod, var->type()),
+              std::string(substr(mod, var->name())), false,
+              var->visibility().kind() == Parser::VisibilityKind::_PUBLIC});
+        } else if (auto *readonly_var =
+                       m.try_as<Parser::StructMember_readonly_variableNode>()) {
+          exp.vars.push_back(StructExport::Var{
+              parse_type(mod, readonly_var->type()),
+              std::string(substr(mod, readonly_var->name())), false,
+              readonly_var->visibility().kind() ==
+                  Parser::VisibilityKind::_PUBLIC});
+        }
+        members = &members->has().members();
+      }
+      mod.exports.emplace_back(Export::Kind::Struct, exp);
     } else if (nodes.nodes[i].kind == NONTERMINAL_ID_FUNCTION) {
-      // find details
+      mod.exports.emplace_back(
+          Export::Kind::Function,
+          FunctionExport(mod,
+                         Parser::as<Parser::FunctionNode>(nodes.nodes[i])));
     } else {
       std::cout << "Skipping " << kind_name(nodes.nodes[i].kind) << std::endl;
     }
@@ -152,6 +180,8 @@ void process(std::latch &sync) {
     }
     i -= sz;
   }
+
+  // type checker
 
   sync.arrive_and_wait();
   // IR codegen
