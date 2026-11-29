@@ -562,6 +562,9 @@ private:
             header_file << "    const " << def.name << "_" << o.alternate_name
                         << "Node &" << o.alternate_name
                         << "() const noexcept;\n";
+            header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
+            header_file << "    " << def.name << "_" << o.alternate_name
+                        << "Node &" << o.alternate_name << "() noexcept;\n";
             allowed_types += ", " + def.name + "_" + o.alternate_name + "Node";
           }
         }
@@ -569,6 +572,19 @@ private:
         header_file << "    template<class T>\n"
                        "    [[gnu::pure]] [[clang::always_inline]]\n"
                        "    const T* try_as() const noexcept {\n"
+                       "        static_assert(is_child_type<T"
+                    << allowed_types
+                    << ">);"
+                       "        if (alt_idx != T::KIND) {\n"
+                       "            return nullptr;\n"
+                       "        }\n"
+                       "        return static_cast<const T*>(static_cast<const "
+                       "Node *>(this));\n"
+                       "    }\n";
+
+        header_file << "    template<class T>\n"
+                       "    [[gnu::pure]] [[clang::always_inline]]\n"
+                       "    T* try_as() noexcept {\n"
                        "        static_assert(is_child_type<T"
                     << allowed_types
                     << ">);"
@@ -594,6 +610,8 @@ private:
             header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
             header_file << "    const " << target << " &" << name
                         << "() const noexcept;\n";
+            header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
+            header_file << "    " << target << " &" << name << "() noexcept;\n";
           }
         }
       }
@@ -632,6 +650,8 @@ private:
           header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
           header_file << "    const " << target << " &" << name
                       << "() const noexcept;\n";
+          header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
+          header_file << "    " << target << " &" << name << "() noexcept;\n";
         }
       }
       header_file << "};\n";
@@ -671,6 +691,18 @@ private:
             header_file << "    return as<" << o.name << "_" << o.alternate_name
                         << "Node>(*this);\n";
             header_file << "}\n\n";
+            header_file << "inline " << o.name << "_" << o.alternate_name
+                        << "Node &" << def.name << "Node::" << o.alternate_name
+                        << "() noexcept {\n";
+            header_file << "#ifdef CHECK_NODE_KIND\n";
+            header_file << "    if (kind() != " << o.name << "Kind::" << up
+                        << ") [[unlikely]] {\n";
+            header_file << "throw std::runtime_error(\"kind() != " << o.name
+                        << "Kind::" << up << "\");\n}\n";
+            header_file << "#endif\n";
+            header_file << "    return as<" << o.name << "_" << o.alternate_name
+                        << "Node>(*this);\n";
+            header_file << "}\n\n";
           }
         }
         for (const GrammarDefinition &o : grammar_definitions) {
@@ -700,6 +732,17 @@ private:
               header_file << "    return *static_cast<const " << target
                           << " *>(static_cast<const Node *>(i));";
               header_file << "\n}\n\n";
+              header_file << "inline " << target << " &" << def.name << "_"
+                          << o.alternate_name << "Node::" << name
+                          << "() noexcept {\n";
+              header_file << "    " << o.name << "_" << o.alternate_name
+                          << "Node *i = this-1;\n";
+              for (size_t j = 0; j + 1 + i < o.g.size(); j++) {
+                header_file << "    i -= i->subtree_size;\n";
+              }
+              header_file << "    return *static_cast<" << target
+                          << " *>(static_cast<Node *>(i));";
+              header_file << "\n}\n\n";
             }
           }
         }
@@ -724,6 +767,15 @@ private:
             }
             header_file << "    return *static_cast<const " << target
                         << " *>(static_cast<const Node *>(i));";
+            header_file << "\n}\n\n";
+            header_file << "inline " << target << " &" << def.name
+                        << "Node::" << name << "() noexcept {\n";
+            header_file << "    " << def.name << "Node *i = this-1;\n";
+            for (size_t j = 0; j + 1 + i < def.g.size(); j++) {
+              header_file << "    i -= i->subtree_size;\n";
+            }
+            header_file << "    return *static_cast<" << target
+                        << " *>(static_cast<Node *>(i));";
             header_file << "\n}\n\n";
           }
         }
