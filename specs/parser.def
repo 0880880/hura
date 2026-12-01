@@ -42,7 +42,7 @@ PARAM:Param -> %normal% IDENTIFIER:name COLON TYPE:type | %vararg% IDENTIFIER:na
 
 IMPORT_S:Import -> IMPORT IDENTIFIER:library COLON IDENTIFIER:mod SEMICOLON
 
-EXPR:Expr -> %no_expr% COND_EXPR:left | %expr% UNARY_EXPR:left ASSIGN_OP:op EXPR:right
+EXPR:Expr -> %no_expr% COND_EXPR:left | %expr% POSTFIX_EXPR:left ASSIGN_OP:op EXPR:right
 ASSIGN_OP:AssignOp -> %assign_eq% EQUALS | %assign_add% ADDAS | %assign_sub% SUBAS | %assign_mul% MULAS | %assign_div% DIVAS | %assign_mod% MODAS | %assign_lshift% LSHAS | %assign_rshift% RSHAS | %assign_flip% FLIPAS | %assign_and% ANDAS | %assign_xor% XORAS | %assign_or% ORAS
 COND_EXPR:CondExpr -> %no_ternary% LOR_EXPR:left | %ternary% LOR_EXPR:cond QUESTION EXPR:_true COLON COND_EXPR:_false
 LOR_EXPR:LORExpr -> %no_lor% LAND_EXPR:left | %lor% LOR_EXPR:left LOGICALOR LAND_EXPR:right
@@ -51,7 +51,7 @@ OR_EXPR:ORExpr -> %no_or% XOR_EXPR:left | %_or% OR_EXPR:left VERTLINE XOR_EXPR:r
 XOR_EXPR:XORExpr -> %no_xor% AND_EXPR:left | %_xor% XOR_EXPR:left XOR AND_EXPR:right
 AND_EXPR:ANDExpr -> %no_and% EQ_EXPR:left | %_and% AND_EXPR:left AMPERSAND EQ_EXPR:right
 EQ_EXPR:EQExpr -> %no_eq% REL_EXPR:left | %eq% EQ_EXPR:left EQ_OP:op REL_EXPR:right
-EQ_OP:EQOp -> %eequals% EEQUALS | %neequals% NEEQUALS
+EQ_OP:EqOp -> %eequals% EEQUALS | %neequals% NEEQUALS
 REL_EXPR:RelExpr -> %no_rel% SHIFT_EXPR:left | %rel% REL_EXPR:left REL_OP:op SHIFT_EXPR:right
 REL_OP:RelOp -> %lchev% LCHEV | %rchev% RCHEV | %gte% GTE | %lte% LTE
 SHIFT_EXPR:ShiftExpr -> %no_shift% ADD_EXPR:left | %shift% SHIFT_EXPR:left SHIFT_OP:op ADD_EXPR:right
@@ -62,7 +62,7 @@ MUL_EXPR:MulExpr -> %no_mul% UNARY_EXPR:left | %mul% MUL_EXPR:left MUL_OP:op UNA
 MUL_OP:MulOp -> %times% TIMES | %divide% DIVIDE | %percent% PERCENT
 UNARY_EXPR:UnaryExpr -> %no_unary% POSTFIX_EXPR:expr | %unary% UNARY_OP:op UNARY_EXPR:expr | %try_abort% TRY ABORT UNARY_EXPR:expr | %try_nullable% TRY QUESTION UNARY_EXPR:expr | %_copy% COPY UNARY_EXPR:expr | %_move% MOVE UNARY_EXPR:expr
 UNARY_OP:UnaryOp -> %plus% PLUS | %minus% MINUS | %times% TIMES | %ampersand% AMPERSAND | %excl% EXCL | %tilde% TILDE
-POSTFIX_EXPR:PostfixExpr -> %primary% PRIMARY:get | %generic% IDENTIFIER:name SUPER LCHEV TYPES:types RCHEV LPAREN RPAREN | %generic_args% IDENTIFIER:name SUPER LCHEV TYPES:types RCHEV LPAREN ARGS:args RPAREN | %call_args% POSTFIX_EXPR:expr LPAREN ARGS:args RPAREN | %call% POSTFIX_EXPR:expr LPAREN RPAREN | %slice_all% POSTFIX_EXPR:expr LBRACKET DOTS RBRACKET | %slice_left% POSTFIX_EXPR:expr LBRACKET EXPR:left DOTS RBRACKET | %slcie_right% POSTFIX_EXPR:expr LBRACKET DOTS EXPR:right RBRACKET | %slice% POSTFIX_EXPR:expr LBRACKET EXPR:left DOTS EXPR:right RBRACKET | %index% POSTFIX_EXPR:expr LBRACKET EXPR:idx RBRACKET | %pm% POSTFIX_EXPR:expr PM_OP IDENTIFIER:name | %increment% POSTFIX_EXPR:expr INCREMENT | %decrement% POSTFIX_EXPR:expr DECREMENT
+POSTFIX_EXPR:PostfixExpr -> %primary% PRIMARY:get | %generic% IDENTIFIER:name SUPER LCHEV TYPES:types RCHEV LPAREN RPAREN | %generic_args% IDENTIFIER:name SUPER LCHEV TYPES:types RCHEV LPAREN ARGS:args RPAREN | %call_args% POSTFIX_EXPR:expr LPAREN ARGS:args RPAREN | %call% POSTFIX_EXPR:expr LPAREN RPAREN | %slice_all% POSTFIX_EXPR:expr LBRACKET DOTS RBRACKET | %slice_left% POSTFIX_EXPR:expr LBRACKET EXPR:left DOTS RBRACKET | %slice_right% POSTFIX_EXPR:expr LBRACKET DOTS EXPR:right RBRACKET | %slice% POSTFIX_EXPR:expr LBRACKET EXPR:left DOTS EXPR:right RBRACKET | %index% POSTFIX_EXPR:expr LBRACKET EXPR:idx RBRACKET | %pm% POSTFIX_EXPR:expr PM_OP IDENTIFIER:name | %increment% POSTFIX_EXPR:expr INCREMENT | %decrement% POSTFIX_EXPR:expr DECREMENT
 PM_OP:PtrMemOp -> %dot% DOT | %deref% RIGHTARROW
 ARGS:Args -> %single% EXPR:get | %more% ARGS:rest COMMA EXPR:last
 PRIMARY:Primary -> %number% NUMBER | %ch% CHAR | %string% STRING | %boolean% BOOL | %identifier% IDENTIFIER | %_error% ERROR | %group% LPAREN EXPR:expr RPAREN
