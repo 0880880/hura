@@ -7,6 +7,7 @@
 
 #include <iostream>
 #include <stdexcept>
+#include <utility>
 
 struct TCContext {
   Module &mod;
@@ -268,7 +269,7 @@ TypeRef postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
     postfix.user_data = new Userdata{slice_type};
     return slice_type;
   }
-  __builtin_unreachable();
+  std::unreachable();
 }
 
 TypeRef unary_type(TCContext &ctx, Parser::UnaryExprNode &unary) {
