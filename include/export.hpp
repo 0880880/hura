@@ -13,12 +13,12 @@
 class Module;
 
 struct FunctionExport {
-  std::string name;
+  Symbol name;
   int mods;
   TypeRef return_type;
-  std::vector<std::string> return_errors;
+  std::vector<Symbol> return_errors;
   std::vector<TypeRef> param_types;
-  std::vector<std::string> param_names;
+  std::vector<Symbol> param_names;
   bool is_vararg;
   bool is_public;
 
