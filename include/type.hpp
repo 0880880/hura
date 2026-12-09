@@ -46,7 +46,8 @@ struct Type {
     Pointer,
     Reference,
     MetaType,
-    UserType,
+    Struct,
+    Enum,
     Array,
     Slice,
     Nullable,
@@ -167,7 +168,10 @@ public:
 
   TypeRef make_func(TypeRef ret, std::span<const Type *const> params);
 
-  TypeRef make_user(DeclId id, std::span<const Type *const> generic_args = {});
+  TypeRef make_struct(DeclId id,
+                      std::span<const Type *const> generic_args = {});
+
+  TypeRef make_enum(DeclId id);
 };
 
 TypeRef parse_type(const Parser::TypeNode &node);
@@ -176,12 +180,26 @@ struct Field {
   Symbol name;
   TypeRef type;
   uint32_t offset;
+  bool is_public;
+};
+
+struct Method {
+  Symbol name;
+  int mods;
+  TypeRef return_type;
+  std::vector<Symbol> return_errors;
+  std::vector<TypeRef> param_types;
+  std::vector<Symbol> param_names;
+  bool is_vararg;
+  bool is_public;
+  TypeRef type;
 };
 
 struct UserTypeDecl {
   enum class Kind : uint8_t { Struct, Enum } kind;
   Symbol name;
   std::vector<Field> fields = {};
+  std::vector<Method> methods = {};
   std::vector<Symbol> generic_params = {};
   bool complete = false;
   uint64_t size = 0, align = 0;

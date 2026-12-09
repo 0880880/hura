@@ -85,12 +85,15 @@ TypeRef TypeInterner::make_func(TypeRef ret,
   return intern({.kind = Type::Kind::Func, .inner = ret, .params = params});
 }
 
-TypeRef TypeInterner::make_user(DeclId id,
-                                std::span<const Type *const> generic_args) {
-  Type t{.kind = Type::Kind::UserType,
-         .payload = id.value(),
-         .params = generic_args};
-  return intern(t);
+TypeRef TypeInterner::make_struct(DeclId id,
+                                  std::span<const Type *const> generic_args) {
+  return intern({.kind = Type::Kind::Struct,
+                 .payload = id.value(),
+                 .params = generic_args});
+}
+
+TypeRef TypeInterner::make_enum(DeclId id) {
+  return intern({.kind = Type::Kind::Enum, .payload = id.value()});
 }
 
 LocalDeclId DeclTable::declare(UserTypeDecl::Kind k, Symbol name) {
