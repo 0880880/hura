@@ -52,6 +52,7 @@ struct Type {
     Slice,
     Nullable,
     Boolean,
+    Error,
     Func,
     I8,
     I16,
