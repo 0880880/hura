@@ -9,8 +9,29 @@
 #include <stdexcept>
 #include <utility>
 
+struct VarDecl {
+  Symbol name;
+  TypeRef type;
+};
+
 struct TCContext {
   Module &mod;
+  std::deque<std::vector<VarDecl>> scopes;
+
+  void push_scope() { scopes.push_back({}); }
+
+  VarDecl &find(Symbol name) {
+    for (int i = scopes.size() - 1; i >= 0; --i) {
+      for (VarDecl &v : scopes[i]) {
+        if (v.name == name) {
+          return v;
+        }
+      }
+    }
+    throw std::runtime_error("Could not find variable with such name");
+  }
+
+  VarDecl &find(std::string_view name) { return find(strings().intern(name)); }
 };
 
 #define ANY_INT                                                                \
@@ -138,7 +159,9 @@ TypeRef expr_type(TCContext &ctx, Parser::ExprNode &expr);
 TypeRef primary_type(TCContext &ctx, Parser::PrimaryNode &primary) {
   switch (primary.kind()) {
   case Parser::PrimaryKind::BOOLEAN: {
-    return types().make_primitive(Type::Kind::Boolean);
+    TypeRef t = types().make_primitive(Type::Kind::Boolean);
+    primary.user_data = new Userdata{t};
+    return t;
   }
   case Parser::PrimaryKind::NUMBER: {
     bool is_float = false;
@@ -148,17 +171,33 @@ TypeRef primary_type(TCContext &ctx, Parser::PrimaryNode &primary) {
         break;
       }
     }
-    return types().make_primitive(is_float ? Type::Kind::FloatLiteral
-                                           : Type::Kind::IntLiteral);
+    TypeRef t = types().make_primitive(is_float ? Type::Kind::FloatLiteral
+                                                : Type::Kind::IntLiteral);
+    primary.user_data = new Userdata{t};
+    return t;
   }
   case Parser::PrimaryKind::CH: {
-    return types().make_primitive(Type::Kind::U8);
+    TypeRef t = types().make_primitive(Type::Kind::U8);
+    primary.user_data = new Userdata{t};
+    return t;
   }
   case Parser::PrimaryKind::GROUP: {
-    return expr_type(ctx, primary.group().expr());
+    TypeRef t = expr_type(ctx, primary.group().expr());
+    primary.user_data = new Userdata{t};
+    return t;
   }
   case Parser::PrimaryKind::IDENTIFIER: {
-    // AAAAAAA
+    VarDecl var = ctx.find(substr(ctx.mod, primary.identifier()));
+    primary.user_data = new Userdata{var.type};
+    return var.type;
+  }
+  case Parser::PrimaryKind::_ERROR: {
+    TypeRef t = types().make_primitive(Type::Kind::Error);
+    primary.user_data = new Userdata{t};
+    return t;
+  }
+  case Parser::PrimaryKind::STRING: {
+    return;
   }
   }
 }
