@@ -59,7 +59,6 @@ TypeRef TypeInterner::intern(const Type &candidate) {
 TypeRef TypeInterner::make_primitive(Type::Kind k) {
   return intern({.kind = k});
 }
-
 TypeRef TypeInterner::make_nullable(TypeRef inner) {
   return intern({.kind = Type::Kind::Nullable, .inner = inner});
 }
@@ -83,6 +82,51 @@ TypeRef TypeInterner::make_array(TypeRef elem, uint64_t len) {
 TypeRef TypeInterner::make_func(TypeRef ret,
                                 std::span<const Type *const> params) {
   return intern({.kind = Type::Kind::Func, .inner = ret, .params = params});
+}
+
+TypeRef
+TypeInterner::make_generic_func(TypeRef ret,
+                                std::span<const Type *const> generic_params,
+                                std::span<const Type *const> params) {
+  std::vector<const Type *> out;
+  out.reserve(generic_params.size() + params.size());
+  out.insert(out.end(), generic_params.begin(), generic_params.end());
+  out.insert(out.end(), params.begin(), params.end());
+  std::span<const Type *const> p = {out};
+  return intern({.kind = Type::Kind::GenericFunc,
+                 .payload = generic_params.size(),
+                 .inner = ret,
+                 .params = p});
+}
+
+TypeRef TypeInterner::make_intrinsic(Intrinsic i, TypeRef ret,
+                                     std::span<const Type *const> params) {
+  return intern({.kind = Type::Kind::Func,
+                 .payload = static_cast<uint64_t>(i),
+                 .inner = ret,
+                 .params = params});
+}
+
+TypeRef TypeInterner::make_generic_intrinsic(
+    Intrinsic i, TypeRef ret, std::span<const Type *const> generic_params,
+    std::span<const Type *const> params) {
+  std::vector<const Type *> out;
+  out.reserve(generic_params.size() + params.size());
+  out.insert(out.end(), generic_params.begin(), generic_params.end());
+  out.insert(out.end(), params.begin(), params.end());
+  std::span<const Type *const> p = {out};
+  return intern({.kind = Type::Kind::GenericFunc,
+                 .payload = static_cast<uint64_t>(i),
+                 .inner = ret,
+                 .params = p});
+}
+
+TypeRef TypeInterner::make_meta(TypeRef inner) {
+  return intern({.kind = Type::Kind::MetaType, .inner = inner});
+}
+
+TypeRef TypeInterner::make_var(Symbol symbol) {
+  return intern({.kind = Type::Kind::TypeVar, .payload = symbol});
 }
 
 TypeRef TypeInterner::make_struct(DeclId id,

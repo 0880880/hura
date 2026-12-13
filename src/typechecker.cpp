@@ -6,6 +6,7 @@
 #include "userdata.hpp"
 
 #include <iostream>
+#include <map>
 #include <stdexcept>
 #include <utility>
 
@@ -187,7 +188,37 @@ TypeRef primary_type(TCContext &ctx, Parser::PrimaryNode &primary) {
     return t;
   }
   case Parser::PrimaryKind::IDENTIFIER: {
-    VarDecl var = ctx.find(substr(ctx.mod, primary.identifier()));
+    const std::string_view id = substr(ctx.mod, primary.identifier());
+    if (id == "ptrcast") {
+      TypeRef T = types().make_var(strings().intern("T")),
+              V = types().make_var(strings().intern("V"));
+      TypeRef t = types().make_generic_intrinsic(Intrinsic::ptrcast, T,
+                                                 {{T, V}}, {{V}});
+      primary.user_data = new Userdata{t};
+      return t;
+    } else if (id == "bitcast") {
+      TypeRef T = types().make_var(strings().intern("T")),
+              V = types().make_var(strings().intern("V"));
+      TypeRef t = types().make_generic_intrinsic(Intrinsic::bitcast, T,
+                                                 {{T, V}}, {{V}});
+      primary.user_data = new Userdata{t};
+      return t;
+    } else if (id == "trunc") {
+      TypeRef T = types().make_var(strings().intern("T")),
+              V = types().make_var(strings().intern("V"));
+      TypeRef t =
+          types().make_generic_intrinsic(Intrinsic::trunc, T, {{T, V}}, {{V}});
+      primary.user_data = new Userdata{t};
+      return t;
+    } else if (id == "cast") {
+      TypeRef T = types().make_var(strings().intern("T")),
+              V = types().make_var(strings().intern("V"));
+      TypeRef t =
+          types().make_generic_intrinsic(Intrinsic::cast, T, {{T, V}}, {{V}});
+      primary.user_data = new Userdata{t};
+      return t;
+    }
+    VarDecl var = ctx.find(id);
     primary.user_data = new Userdata{var.type};
     return var.type;
   }
@@ -307,6 +338,83 @@ TypeRef postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
     TypeRef slice_type = types().make_slice(t);
     postfix.user_data = new Userdata{slice_type};
     return slice_type;
+  } else if (auto *generic =
+                 postfix.try_as<Parser::PostfixExpr_genericNode>()) {
+    TypeRef func_type = postfix_type(ctx, generic->expr());
+    assert_type(func_type, "Expression is not a generic function",
+                Type::Kind::GenericFunc);
+    if (func_type->is_intrinsic) {
+      throw std::runtime_error("Invalid call to intrinsic");
+    }
+    if (func_type->params.size() > func_type->payload) {
+      throw std::runtime_error(
+          "Function call expected N arguments but none were given.");
+    }
+    Parser::TypesNode *generic_params = &generic->types();
+    std::vector<TypeRef> types;
+    while (generic_params != nullptr) {
+      if (generic_params->kind() == Parser::TypesKind::MORE) {
+        types.push_back(parse_type(ctx.mod, generic_params->more().last()));
+        generic_params = &generic_params->more().rest();
+      } else {
+        types.push_back(parse_type(ctx.mod, generic_params->single().get()));
+        generic_params = nullptr;
+      }
+    }
+    if (func_type->params.size() != types.size()) {
+      throw std::runtime_error("Generic function call expected N generic "
+                               "arguments but got M instead.");
+    }
+    std::map<Symbol, TypeRef> substitution_map;
+    for (size_t i = 0, j = types.size() - 1; i < types.size(); ++i, --j) {
+      substitution_map[func_type->params[i]->payload] = types[j];
+    }
+    TypeRef ret_type = func_type->inner;
+    if (ret_type->is(Type::Kind::TypeVar)) {
+      if (!substitution_map.contains(ret_type->payload)) {
+        std::unreachable();
+      }
+      ret_type = substitution_map[ret_type->payload];
+    }
+    postfix.user_data = new Userdata{ret_type};
+    return ret_type;
+  } else if (auto *generic_args =
+                 postfix.try_as<Parser::PostfixExpr_generic_argsNode>()) {
+    TypeRef func_type = postfix_type(ctx, generic_args->expr());
+    assert_type(func_type, "Expression is not a generic function",
+                Type::Kind::GenericFunc);
+    if (func_type->params.size() > func_type->payload) {
+      throw std::runtime_error(
+          "Function call expected N arguments but none were given.");
+    }
+    Parser::TypesNode *generic_params = &generic_args->types();
+    std::vector<TypeRef> types;
+    while (generic_params != nullptr) {
+      if (generic_params->kind() == Parser::TypesKind::MORE) {
+        types.push_back(parse_type(ctx.mod, generic_params->more().last()));
+        generic_params = &generic_params->more().rest();
+      } else {
+        types.push_back(parse_type(ctx.mod, generic_params->single().get()));
+        generic_params = nullptr;
+      }
+    }
+    if (func_type->params.size() != types.size()) {
+      throw std::runtime_error("Generic function call expected N generic "
+                               "arguments but got M instead.");
+    }
+    std::map<Symbol, TypeRef> substitution_map;
+    for (size_t i = 0, j = types.size() - 1; i < types.size(); ++i, --j) {
+      substitution_map[func_type->params[i]->payload] = types[j];
+    }
+    TypeRef ret_type = func_type->inner;
+    if (ret_type->is(Type::Kind::TypeVar)) {
+      if (!substitution_map.contains(ret_type->payload)) {
+        std::unreachable();
+      }
+      ret_type = substitution_map[ret_type->payload];
+    }
+    postfix.user_data = new Userdata{ret_type};
+    return ret_type;
   }
   std::unreachable();
 }

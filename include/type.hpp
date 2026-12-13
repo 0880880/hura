@@ -46,6 +46,7 @@ struct Type {
     Pointer,
     Reference,
     MetaType,
+    TypeVar,
     Struct,
     Enum,
     Array,
@@ -53,6 +54,7 @@ struct Type {
     Nullable,
     Boolean,
     Error,
+    GenericFunc,
     Func,
     I8,
     I16,
@@ -71,10 +73,9 @@ struct Type {
   uint64_t payload = 0;
   const Type *inner = nullptr;
   std::span<const Type *const> params{};
+  bool is_intrinsic = false;
 
   bool is(Kind k) const { return kind == k; }
-  bool is_pointer() const { return kind == Kind::Pointer; }
-  bool is_func() const { return kind == Kind::Func; }
 };
 
 using TypeRef = const Type *;
@@ -136,6 +137,8 @@ struct PtrEq {
 
 } // namespace detail
 
+enum class Intrinsic : uint64_t { ptrcast, bitcast, trunc, cast };
+
 class TypeInterner {
   static constexpr size_t kShards = 64; // power of 2
 
@@ -168,6 +171,21 @@ public:
   TypeRef make_array(TypeRef elem, uint64_t len);
 
   TypeRef make_func(TypeRef ret, std::span<const Type *const> params);
+
+  TypeRef make_generic_func(TypeRef ret,
+                            std::span<const Type *const> generic_params,
+                            std::span<const Type *const> params);
+
+  TypeRef make_intrinsic(Intrinsic intrinsic, TypeRef ret,
+                         std::span<const Type *const> params);
+
+  TypeRef make_generic_intrinsic(Intrinsic intrinsic, TypeRef ret,
+                                 std::span<const Type *const> generic_params,
+                                 std::span<const Type *const> params);
+
+  TypeRef make_meta(TypeRef inner);
+
+  TypeRef make_var(Symbol symbol);
 
   TypeRef make_struct(DeclId id,
                       std::span<const Type *const> generic_args = {});
