@@ -1,11 +1,6 @@
 # ToDo
 
 - Type Checker
-  - Type Casts
-    - ptrcast
-    - trunc
-    - bitcast
-    - cast
   - String type
   - intrinsics
   - If, For, While

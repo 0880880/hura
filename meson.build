@@ -1,3 +1,4 @@
+
 project(
   'hura',
   'c',
@@ -15,20 +16,61 @@ inc = include_directories('include')
 gen_inc = include_directories('.')
 
 # ---------------------------------------------------------------------------
-# LLVM
+# LLVM 23
 # ---------------------------------------------------------------------------
-llvm_dep = dependency(
-  'llvm',
-  version: '>= 17',
-  modules: ['core', 'support', 'irreader', 'passes', 'target', 'mc', 'native'],
-  static: false,
-)
+llvm_config = find_program('llvm-config-23')
 
-llvm_inc_link = llvm_dep.partial_dependency(
-  includes: true,
-  link_args: true,
-  links: true,
-  compile_args: false,
+llvm_version = run_command(
+  llvm_config, '--version',
+  check: true,
+).stdout().strip()
+
+if not llvm_version.version_compare('>= 23')
+  error('LLVM >= 23 is required, found ' + llvm_version)
+endif
+
+llvm_cflags = run_command(
+  llvm_config, '--cxxflags',
+  check: true,
+).stdout().strip().split()
+
+filtered_llvm_cflags = []
+
+foreach arg : llvm_cflags
+  if not arg.startswith('-std=') and arg != '-fno-exceptions'
+    filtered_llvm_cflags += arg
+  endif
+endforeach
+
+llvm_cflags = filtered_llvm_cflags
+
+llvm_ldflags = run_command(
+  llvm_config, '--ldflags',
+  check: true,
+).stdout().strip().split()
+
+llvm_libs = run_command(
+  llvm_config,
+  '--link-shared',
+  '--libs',
+  'core',
+  'support',
+  'irreader',
+  'passes',
+  'target',
+  'mc',
+  'native',
+  check: true,
+).stdout().strip().split()
+
+llvm_system_libs = run_command(
+  llvm_config, '--system-libs',
+  check: true,
+).stdout().strip().split()
+
+llvm_dep = declare_dependency(
+  compile_args: llvm_cflags,
+  link_args: llvm_ldflags + llvm_libs + llvm_system_libs,
 )
 
 llvm_args = [
@@ -37,13 +79,17 @@ llvm_args = [
   '-D__STDC_LIMIT_MACROS',
 ]
 
+# ---------------------------------------------------------------------------
+# Other dependencies
+# ---------------------------------------------------------------------------
 vulkan_dep = dependency('vulkan', required: get_option('vulkan'))
+mio_dep = dependency('mio')
 
 lexer_builder = executable(
   'lexer_builder',
   'tools/lexer_builder.cpp',
   include_directories: inc,
-  dependencies: llvm_inc_link,
+  dependencies: llvm_dep,
   cpp_args: llvm_args,
   native: true,
 )
@@ -52,7 +98,7 @@ parser_builder = executable(
   'parser_builder',
   'tools/parser_builder.cpp',
   include_directories: inc,
-  dependencies: llvm_inc_link,
+  dependencies: llvm_dep,
   cpp_args: llvm_args,
   native: true,
 )
@@ -79,7 +125,7 @@ parser_gen = custom_target(
   depend_files: files('include/error.hpp'),
 )
 
-clang = find_program('clang')
+clang = find_program('clang-23', 'clang')
 obj_ext = host_machine.system() == 'windows' ? 'obj' : 'o'
 
 lexer_obj = custom_target(
@@ -113,7 +159,7 @@ app_sources = files(
   'src/export.cpp',
 )
 
-app_deps = [proj_dep, llvm_inc_link, dependency('mio')]
+app_deps = [proj_dep, llvm_dep, mio_dep]
 app_args = llvm_args
 
 if host_machine.system() == 'windows'

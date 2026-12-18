@@ -77,7 +77,7 @@ void assert_type(TypeRef t, TypeRef o, std::string_view message) {
   std::abort();
 }
 
-constexpr int is_int(Type::Kind kind) {
+constexpr bool is_int(Type::Kind kind) {
   switch (kind) {
   case Type::Kind::U8:
   case Type::Kind::I8:
@@ -93,11 +93,35 @@ constexpr int is_int(Type::Kind kind) {
   }
 }
 
-constexpr int is_float(Type::Kind kind) {
+constexpr bool is_sint(Type::Kind kind) {
+  switch (kind) {
+  case Type::Kind::I8:
+  case Type::Kind::I16:
+  case Type::Kind::I32:
+  case Type::Kind::I64:
+    return true;
+  default:
+    return false;
+  }
+}
+
+constexpr bool is_uint(Type::Kind kind) {
+  switch (kind) {
+  case Type::Kind::U8:
+  case Type::Kind::U16:
+  case Type::Kind::U32:
+  case Type::Kind::U64:
+    return true;
+  default:
+    return false;
+  }
+}
+
+constexpr bool is_float(Type::Kind kind) {
   return kind == Type::Kind::F32 || kind == Type::Kind::F64;
 }
 
-constexpr int is_number(Type::Kind kind) {
+constexpr bool is_number(Type::Kind kind) {
   switch (kind) {
   case Type::Kind::IntLiteral:
   case Type::Kind::FloatLiteral:
@@ -114,6 +138,29 @@ constexpr int is_number(Type::Kind kind) {
     return true;
   default:
     return false;
+  }
+}
+
+constexpr int integer_level(Type::Kind kind) {
+  switch (kind) {
+  case Type::Kind::U8:
+    return 1;
+  case Type::Kind::I8:
+    return 2;
+  case Type::Kind::U16:
+    return 3;
+  case Type::Kind::I16:
+    return 4;
+  case Type::Kind::U32:
+    return 5;
+  case Type::Kind::I32:
+    return 6;
+  case Type::Kind::U64:
+    return 7;
+  case Type::Kind::I64:
+    return 8;
+  default:
+    return 0;
   }
 }
 
@@ -473,7 +520,7 @@ TypeRef postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
       case static_cast<uint64_t>(Intrinsic::bitcast): {
         assert_type(ret_type, "Return type must be a struct",
                     Type::Kind::Struct);
-        assert_type(params[0], "Return type must be a struct",
+        assert_type(params[0], "Input type must be a struct",
                     Type::Kind::Struct);
         const UserTypeDecl &ret_decl =
             ctx.mod.decls.get(DeclId::from(ret_type->payload).local);
@@ -484,7 +531,62 @@ TypeRef postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
               "Struct [return]'s size doesn't match struct [param]'s size");
         }
         break;
-      } // trunc and cast
+      }
+      case static_cast<uint64_t>(Intrinsic::trunc): {
+        if (!is_number(ret_type->kind)) {
+          throw std::runtime_error("Return type must be a number");
+        }
+        if (!is_number(params[0]->kind)) {
+          throw std::runtime_error("Input type must be a number");
+        }
+        if (ret_type == params[0]) {
+          throw std::runtime_error(
+              "Input type and return type are equal, useless cast.");
+        }
+        if (is_float(ret_type->kind)) {
+          assert_type(ret_type, "Return type must be F32", Type::Kind::F32);
+          assert_type(params[0], "Input type must be F64", Type::Kind::F64);
+        }
+        if (is_int(ret_type->kind)) {
+          if (!is_float(params[0]->kind)) {
+            if (integer_level(params[0]->kind) <
+                integer_level(ret_type->kind)) {
+              throw std::runtime_error(
+                  "Cannot trunc X to Y (mismatched levels)");
+            }
+          }
+        }
+        break;
+      }
+      case static_cast<uint64_t>(Intrinsic::cast): {
+        if (!is_number(ret_type->kind)) {
+          throw std::runtime_error("Return type must be a number");
+        }
+        if (!is_number(params[0]->kind)) {
+          throw std::runtime_error("Input type must be a number");
+        }
+        if (ret_type == params[0]) {
+          throw std::runtime_error(
+              "Input type and return type are equal, useless cast.");
+        }
+        if (is_float(ret_type->kind)) {
+          assert_type(ret_type, "Return type must be F64", Type::Kind::F64);
+          assert_type(params[0], "Input type must be F32", Type::Kind::F32);
+        }
+        if (is_int(ret_type->kind)) {
+          if (!is_float(params[0]->kind)) {
+            if (is_sint(ret_type->kind) && is_uint(params[0]->kind)) {
+              throw std::runtime_error("Cannot cast uint to sint");
+            }
+            if (integer_level(params[0]->kind) >
+                integer_level(ret_type->kind)) {
+              throw std::runtime_error(
+                  "Cannot cast X to Y (mismatched levels)");
+            }
+          }
+        }
+        break;
+      }
       default: {
         throw std::runtime_error("Invalid call to intrinsic");
       }
