@@ -593,6 +593,7 @@ private:
 
     header_file << "#pragma once" << std::endl << std::endl;
     header_file << "#include <stdint.h>" << std::endl;
+    header_file << "#include <stddef.h>" << std::endl;
     header_file << "#include \"base.h\"" << std::endl;
 
     if (!header_file.is_open()) {

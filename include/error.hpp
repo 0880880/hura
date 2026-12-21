@@ -1,6 +1,7 @@
 #pragma once
 
-#include <stdint.h>
+#include <cstddef>
+#include <cstdint>
 
 enum class ParserErrorKind : uint8_t { UNEXPECTED = 0, _EOF = 1, OTHER = 2 };
 
