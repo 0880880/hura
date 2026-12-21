@@ -82,6 +82,15 @@ struct Type {
 
 using TypeRef = const Type *;
 
+struct TypeThing {
+  TypeRef t;
+  bool is_lvalue;
+};
+
+inline TypeThing to_tthing(TypeRef t, bool lvalue = false) {
+  return {t, lvalue};
+}
+
 namespace detail {
 constexpr uint64_t P1 = 0x9E3779B185EBCA87ULL;
 constexpr uint64_t P2 = 0xC2B2AE3D27D4EB4FULL;

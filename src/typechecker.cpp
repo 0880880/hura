@@ -17,9 +17,11 @@ struct VarDecl {
 
 struct TCContext {
   Module &mod;
-  std::deque<std::vector<VarDecl>> scopes;
+  std::deque<std::vector<VarDecl>> scopes = {{}};
 
   void push_scope() { scopes.push_back({}); }
+
+  void pop_scope() { scopes.pop_back(); }
 
   VarDecl &find(Symbol name) {
     for (int i = scopes.size() - 1; i >= 0; --i) {
@@ -165,20 +167,19 @@ constexpr int integer_level(Type::Kind kind) {
 }
 
 void upgrade_type(Node &node, Type::Kind expected) {
-  TypeRef *ptr = &static_cast<Userdata *>(node.user_data)->type;
-  TypeRef t = *ptr;
+  TypeThing *ptr = &static_cast<Userdata *>(node.user_data)->type;
 
-  if (!is_number(t->kind)) {
-    if (t->kind != expected) {
+  if (!is_number(ptr->t->kind)) {
+    if (ptr->t->kind != expected) {
       throw std::runtime_error("Unexpected type");
     }
     return;
   }
 
-  if ((t->kind == Type::Kind::IntLiteral &&
+  if ((ptr->t->kind == Type::Kind::IntLiteral &&
        (is_int(expected) || is_float(expected))) ||
-      (t->kind == Type::Kind::FloatLiteral && is_float(expected))) {
-    *ptr = types().make_primitive(expected);
+      (ptr->t->kind == Type::Kind::FloatLiteral && is_float(expected))) {
+    *ptr = to_tthing(types().make_primitive(expected));
   } else {
     // error
     throw std::runtime_error("Unexpected type");
@@ -186,32 +187,31 @@ void upgrade_type(Node &node, Type::Kind expected) {
 }
 
 void upgrade_types(Node &lnode, Node &rnode) {
-  TypeRef *left_ptr = &static_cast<Userdata *>(lnode.user_data)->type;
-  TypeRef *right_ptr = &static_cast<Userdata *>(rnode.user_data)->type;
-  TypeRef left = *left_ptr;
-  TypeRef right = *right_ptr;
+  TypeThing *left_ptr = &static_cast<Userdata *>(lnode.user_data)->type;
+  TypeThing *right_ptr = &static_cast<Userdata *>(rnode.user_data)->type;
 
-  if (!is_number(left->kind) || !is_number(right->kind)) {
+  if (!is_number(left_ptr->t->kind) || !is_number(right_ptr->t->kind)) {
     // error
     throw std::runtime_error("Unexpected types");
   }
 
-  if (left->kind == Type::Kind::IntLiteral &&
-      right->kind == Type::Kind::FloatLiteral) {
-    *left_ptr = types().make_primitive(Type::Kind::FloatLiteral);
-  } else if (left->kind == Type::Kind::FloatLiteral &&
-             right->kind == Type::Kind::IntLiteral) {
-    *right_ptr = types().make_primitive(Type::Kind::FloatLiteral);
+  if (left_ptr->t->kind == Type::Kind::IntLiteral &&
+      right_ptr->t->kind == Type::Kind::FloatLiteral) {
+    *left_ptr = to_tthing(types().make_primitive(Type::Kind::FloatLiteral));
+  } else if (left_ptr->t->kind == Type::Kind::FloatLiteral &&
+             right_ptr->t->kind == Type::Kind::IntLiteral) {
+    *right_ptr = to_tthing(types().make_primitive(Type::Kind::FloatLiteral));
   } else {
-    if ((left->kind == Type::Kind::IntLiteral &&
-         (is_int(right->kind) || is_float(right->kind))) ||
-        (left->kind == Type::Kind::FloatLiteral && is_float(right->kind))) {
-      *left_ptr = right;
-    } else if ((right->kind == Type::Kind::IntLiteral &&
-                (is_int(left->kind) || is_float(left->kind))) ||
-               (right->kind == Type::Kind::FloatLiteral &&
-                is_float(left->kind))) {
-      *right_ptr = left;
+    if ((left_ptr->t->kind == Type::Kind::IntLiteral &&
+         (is_int(right_ptr->t->kind) || is_float(right_ptr->t->kind))) ||
+        (left_ptr->t->kind == Type::Kind::FloatLiteral &&
+         is_float(right_ptr->t->kind))) {
+      *left_ptr = to_tthing(right_ptr->t);
+    } else if ((right_ptr->t->kind == Type::Kind::IntLiteral &&
+                (is_int(left_ptr->t->kind) || is_float(left_ptr->t->kind))) ||
+               (right_ptr->t->kind == Type::Kind::FloatLiteral &&
+                is_float(left_ptr->t->kind))) {
+      *right_ptr = to_tthing(left_ptr->t);
     }
   }
 }
@@ -265,12 +265,12 @@ TypeRef substitute(TypeRef type, std::map<Symbol, TypeRef> &substitution_map) {
   }
 }
 
-TypeRef expr_type(TCContext &ctx, Parser::ExprNode &expr);
+TypeThing expr_type(TCContext &ctx, Parser::ExprNode &expr);
 
-TypeRef primary_type(TCContext &ctx, Parser::PrimaryNode &primary) {
+TypeThing primary_type(TCContext &ctx, Parser::PrimaryNode &primary) {
   switch (primary.kind()) {
   case Parser::PrimaryKind::BOOLEAN: {
-    TypeRef t = types().make_primitive(Type::Kind::Boolean);
+    TypeThing t = to_tthing(types().make_primitive(Type::Kind::Boolean));
     primary.user_data = new Userdata{t};
     return t;
   }
@@ -282,18 +282,18 @@ TypeRef primary_type(TCContext &ctx, Parser::PrimaryNode &primary) {
         break;
       }
     }
-    TypeRef t = types().make_primitive(is_float ? Type::Kind::FloatLiteral
-                                                : Type::Kind::IntLiteral);
+    TypeThing t = to_tthing(types().make_primitive(
+        is_float ? Type::Kind::FloatLiteral : Type::Kind::IntLiteral));
     primary.user_data = new Userdata{t};
     return t;
   }
   case Parser::PrimaryKind::CH: {
-    TypeRef t = types().make_primitive(Type::Kind::U8);
+    TypeThing t = to_tthing(types().make_primitive(Type::Kind::U8));
     primary.user_data = new Userdata{t};
     return t;
   }
   case Parser::PrimaryKind::GROUP: {
-    TypeRef t = expr_type(ctx, primary.group().expr());
+    TypeThing t = expr_type(ctx, primary.group().expr());
     primary.user_data = new Userdata{t};
     return t;
   }
@@ -302,124 +302,131 @@ TypeRef primary_type(TCContext &ctx, Parser::PrimaryNode &primary) {
     if (id == "ptrcast") {
       TypeRef T = types().make_var(strings().intern("T")),
               V = types().make_var(strings().intern("V"));
-      TypeRef t = types().make_generic_intrinsic(
+      TypeThing t = to_tthing(types().make_generic_intrinsic(
           Intrinsic::ptrcast, types().make_pointer(T), {{T, V}},
-          {{types().make_pointer(V)}});
+          {{types().make_pointer(V)}}));
       primary.user_data = new Userdata{t};
       return t;
     } else if (id == "bitcast") {
       TypeRef T = types().make_var(strings().intern("T")),
               V = types().make_var(strings().intern("V"));
-      TypeRef t = types().make_generic_intrinsic(Intrinsic::bitcast, T,
-                                                 {{T, V}}, {{V}});
+      TypeThing t = to_tthing(types().make_generic_intrinsic(
+          Intrinsic::bitcast, T, {{T, V}}, {{V}}));
       primary.user_data = new Userdata{t};
       return t;
     } else if (id == "trunc") {
       TypeRef T = types().make_var(strings().intern("T")),
               V = types().make_var(strings().intern("V"));
-      TypeRef t =
-          types().make_generic_intrinsic(Intrinsic::trunc, T, {{T, V}}, {{V}});
+      TypeThing t = to_tthing(
+          types().make_generic_intrinsic(Intrinsic::trunc, T, {{T, V}}, {{V}}));
       primary.user_data = new Userdata{t};
       return t;
     } else if (id == "cast") {
       TypeRef T = types().make_var(strings().intern("T")),
               V = types().make_var(strings().intern("V"));
-      TypeRef t =
-          types().make_generic_intrinsic(Intrinsic::cast, T, {{T, V}}, {{V}});
+      TypeThing t = to_tthing(
+          types().make_generic_intrinsic(Intrinsic::cast, T, {{T, V}}, {{V}}));
       primary.user_data = new Userdata{t};
       return t;
     }
     VarDecl var = ctx.find(id);
-    primary.user_data = new Userdata{var.type};
-    return var.type;
+    TypeThing t = to_tthing(var.type, true);
+    primary.user_data = new Userdata{t};
+    return t;
   }
   case Parser::PrimaryKind::_ERROR: {
-    TypeRef t = types().make_primitive(Type::Kind::Error);
+    TypeThing t = to_tthing(types().make_primitive(Type::Kind::Error));
     primary.user_data = new Userdata{t};
     return t;
   }
   case Parser::PrimaryKind::STRING: {
-    return;
+    TypeThing t = to_tthing(types().make_struct(decls().declare(
+        GLOBAL_DECL, UserTypeDecl::Kind::Struct, strings().intern("string"))));
+    primary.user_data = new Userdata{t};
+    return t;
   }
   }
 }
 
-TypeRef postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
+TypeThing postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
   if (auto *primary = postfix.try_as<Parser::PostfixExpr_primaryNode>()) {
-    TypeRef t = primary_type(ctx, primary->get());
+    TypeThing t = primary_type(ctx, primary->get());
     postfix.user_data = new Userdata{t};
     return t;
   } else if (auto *pm = postfix.try_as<Parser::PostfixExpr_pmNode>()) {
-    TypeRef struct_type = postfix_type(ctx, pm->expr());
-    assert_type(struct_type, "PM LHS must be struct.", Type::Kind::Struct);
-    UserTypeDecl &decl = ctx.mod.decls.get(DeclId(struct_type->payload).local);
+    TypeThing struct_type = postfix_type(ctx, pm->expr());
+    assert_type(struct_type.t, "PM LHS must be struct.", Type::Kind::Struct);
+    UserTypeDecl &decl = decls().get(DeclId::from(struct_type.t->payload));
     Symbol name = strings().intern(substr(ctx.mod, pm->name()));
     for (const Field &field : decl.fields) {
       if (field.name == name) { // check accessiblity
-        postfix.user_data = new Userdata{field.type};
-        return field.type;
+        TypeThing m = to_tthing(field.type, true);
+        postfix.user_data = new Userdata{m};
+        return m;
       }
     }
     for (const Method &method : decl.methods) {
       if (method.name == name) { // check accessiblity
-        postfix.user_data = new Userdata{method.type};
-        return method.type;
+        TypeThing m = to_tthing(method.type, true);
+        postfix.user_data = new Userdata{m};
+        return m;
       }
     }
     throw std::runtime_error("No member with name ...");
   } else if (auto *index = postfix.try_as<Parser::PostfixExpr_indexNode>()) {
-    TypeRef t = postfix_type(ctx, index->expr());
-    TypeRef idx_type = expr_type(ctx, index->idx());
-    assert_type(t, "Can only index array, slice, or pointer", Type::Kind::Array,
-                Type::Kind::Slice, Type::Kind::Pointer);
-    assert_type(idx_type, "Index must be integer.", ANY_INT);
-    postfix.user_data = new Userdata{t->inner};
-    return t->inner;
+    TypeThing t = postfix_type(ctx, index->expr());
+    TypeThing idx_type = expr_type(ctx, index->idx());
+    assert_type(t.t, "Can only index array, slice, or pointer",
+                Type::Kind::Array, Type::Kind::Slice, Type::Kind::Pointer);
+    assert_type(idx_type.t, "Index must be integer.", ANY_INT);
+    TypeThing out = to_tthing(t.t->inner, true);
+    postfix.user_data = new Userdata{out};
+    return out;
   } else if (auto *slice_all =
                  postfix.try_as<Parser::PostfixExpr_slice_allNode>()) {
-    TypeRef t = postfix_type(ctx, slice_all->expr());
-    assert_type(t, "Can only slice pointer, array, or another slice.",
+    TypeThing t = postfix_type(ctx, slice_all->expr());
+    assert_type(t.t, "Can only slice pointer, array, or another slice.",
                 Type::Kind::Pointer, Type::Kind::Array, Type::Kind::Slice);
-    TypeRef slice_type = types().make_slice(t);
+    TypeThing slice_type = to_tthing(types().make_slice(t.t));
     postfix.user_data = new Userdata{slice_type};
     return slice_type;
   } else if (auto *slice_left =
                  postfix.try_as<Parser::PostfixExpr_slice_leftNode>()) {
-    TypeRef t = postfix_type(ctx, slice_left->expr());
-    assert_type(t, "Can only slice pointer, array, or another slice.",
+    TypeThing t = postfix_type(ctx, slice_left->expr());
+    assert_type(t.t, "Can only slice pointer, array, or another slice.",
                 Type::Kind::Pointer, Type::Kind::Array, Type::Kind::Slice);
-    TypeRef left = expr_type(ctx, slice_left->left());
-    assert_type(left, "Slice index can only be int", ANY_INT);
-    TypeRef slice_type = types().make_slice(t);
+    TypeThing left = expr_type(ctx, slice_left->left());
+    assert_type(left.t, "Slice index can only be int", ANY_INT);
+    TypeThing slice_type = to_tthing(types().make_slice(t.t));
     postfix.user_data = new Userdata{slice_type};
     return slice_type;
   } else if (auto *slice_right =
                  postfix.try_as<Parser::PostfixExpr_slice_rightNode>()) {
-    TypeRef t = postfix_type(ctx, slice_right->expr());
-    assert_type(t, "Can only slice pointer, array, or another slice.",
+    TypeThing t = postfix_type(ctx, slice_right->expr());
+    assert_type(t.t, "Can only slice pointer, array, or another slice.",
                 Type::Kind::Pointer, Type::Kind::Array, Type::Kind::Slice);
-    TypeRef right = expr_type(ctx, slice_right->right());
-    assert_type(right, "Slice index can only be int", ANY_INT);
-    TypeRef slice_type = types().make_slice(t);
+    TypeThing right = expr_type(ctx, slice_right->right());
+    assert_type(right.t, "Slice index can only be int", ANY_INT);
+    TypeThing slice_type = to_tthing(types().make_slice(t.t));
     postfix.user_data = new Userdata{slice_type};
     return slice_type;
   } else if (auto *slice = postfix.try_as<Parser::PostfixExpr_sliceNode>()) {
-    TypeRef t = postfix_type(ctx, slice->expr());
-    assert_type(t, "Can only slice pointer, array, or another slice.",
+    TypeThing t = postfix_type(ctx, slice->expr());
+    assert_type(t.t, "Can only slice pointer, array, or another slice.",
                 Type::Kind::Pointer, Type::Kind::Array, Type::Kind::Slice);
-    TypeRef left = expr_type(ctx, slice->left());
-    assert_type(left, "Slice left index can only be int", ANY_INT);
-    TypeRef right = expr_type(ctx, slice->right());
-    assert_type(right, "Slice right index can only be int", ANY_INT);
-    TypeRef slice_type = types().make_slice(t);
+    TypeThing left = expr_type(ctx, slice->left());
+    assert_type(left.t, "Slice left index can only be int", ANY_INT);
+    TypeThing right = expr_type(ctx, slice->right());
+    assert_type(right.t, "Slice right index can only be int", ANY_INT);
+    TypeThing slice_type = to_tthing(types().make_slice(t.t));
     postfix.user_data = new Userdata{slice_type};
     return slice_type;
   } else if (auto *call = postfix.try_as<Parser::PostfixExpr_callNode>()) {
-    TypeRef func_type = postfix_type(ctx, call->expr());
-    assert_type_ne(func_type, "Calling generic function without <>",
+    TypeThing func_type = postfix_type(ctx, call->expr());
+    assert_type_ne(func_type.t, "Calling generic function without <>",
                    Type::Kind::GenericFunc);
-    assert_type(func_type, "Expression is not a function", Type::Kind::Func);
-    if (func_type->is_intrinsic) {
+    assert_type(func_type.t, "Expression is not a function", Type::Kind::Func);
+    if (func_type.t->is_intrinsic) {
       throw std::runtime_error("Invalid call to intrinsic");
     }
     Parser::ArgsOptNode *args_opt = &call->args();
@@ -428,30 +435,31 @@ TypeRef postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
       Parser::ArgsNode *args = &args_opt->has().args();
       while (args != nullptr) {
         if (args->kind() == Parser::ArgsKind::MORE) {
-          params.push_back(expr_type(ctx, args->more().last()));
+          params.push_back(expr_type(ctx, args->more().last()).t);
           args = &args->more().rest();
         } else {
-          params.push_back(expr_type(ctx, args->single().get()));
+          params.push_back(expr_type(ctx, args->single().get()).t);
           args = nullptr;
         }
       }
     }
-    if (func_type->params.size() != params.size()) {
+    if (func_type.t->params.size() != params.size()) {
       throw std::runtime_error(
           "Function call expected N arguments but got M instead.");
     }
     for (size_t i = 0, j = params.size() - 1; i < params.size(); ++i, --j) {
-      if (params[j] != func_type->params[i]) {
+      if (params[j] != func_type.t->params[i]) {
         throw std::runtime_error("Type mismatch");
       }
     }
-    postfix.user_data = new Userdata{func_type->inner};
-    return func_type->inner;
+    TypeThing out = to_tthing(func_type.t->inner);
+    postfix.user_data = new Userdata{out};
+    return out;
   } else if (auto *generic =
                  postfix.try_as<Parser::PostfixExpr_genericNode>()) {
-    TypeRef func_type = postfix_type(ctx, generic->expr());
-    assert_type(func_type, "Cannot call function with <>", Type::Kind::Func);
-    assert_type(func_type, "Expression is not a generic function",
+    TypeThing func_type = postfix_type(ctx, generic->expr());
+    assert_type(func_type.t, "Cannot call function with <>", Type::Kind::Func);
+    assert_type(func_type.t, "Expression is not a generic function",
                 Type::Kind::GenericFunc);
     Parser::ArgsOptNode *args_opt = &call->args();
     std::vector<TypeRef> params;
@@ -459,10 +467,10 @@ TypeRef postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
       Parser::ArgsNode *args = &args_opt->has().args();
       while (args != nullptr) {
         if (args->kind() == Parser::ArgsKind::MORE) {
-          params.push_back(expr_type(ctx, args->more().last()));
+          params.push_back(expr_type(ctx, args->more().last()).t);
           args = &args->more().rest();
         } else {
-          params.push_back(expr_type(ctx, args->single().get()));
+          params.push_back(expr_type(ctx, args->single().get()).t);
           args = nullptr;
         }
       }
@@ -485,7 +493,7 @@ TypeRef postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
     bool end = false;
     for (size_t i = params.size() - 1; i >= 0; --i) {
       size_t j = params.size() - 1 - i;
-      bool inferred = unify(func_type->params[func_type->payload + j],
+      bool inferred = unify(func_type.t->params[func_type.t->payload + j],
                             params[i], substitution_map);
       if (!inferred && !end) {
         end = true;
@@ -493,19 +501,19 @@ TypeRef postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
         throw std::runtime_error("Mixing generics is not valid");
       }
     }
-    if (func_type->payload != types.size() + substitution_map.size()) {
+    if (func_type.t->payload != types.size() + substitution_map.size()) {
       throw std::runtime_error("Generic function call expected N generic "
                                "arguments but got M instead.");
     }
-    if (func_type->params.size() != params.size() + types.size()) {
+    if (func_type.t->params.size() != params.size() + types.size()) {
       throw std::runtime_error("Generic function call expected N "
                                "arguments but got M instead.");
     }
     for (size_t i = 0, j = types.size() - 1; i < types.size(); ++i, --j) {
-      substitution_map[func_type->params[i]->payload] = types[j];
+      substitution_map[func_type.t->params[i]->payload] = types[j];
     }
 
-    TypeRef ret_type = func_type->inner;
+    TypeRef ret_type = func_type.t->inner;
     if (ret_type->is(Type::Kind::TypeVar)) {
       if (!substitution_map.contains(ret_type->payload)) {
         std::unreachable();
@@ -513,8 +521,8 @@ TypeRef postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
       ret_type = substitution_map[ret_type->payload];
     }
 
-    if (func_type->is_intrinsic) {
-      switch (func_type->payload) {
+    if (func_type.t->is_intrinsic) {
+      switch (func_type.t->payload) {
       case static_cast<uint64_t>(Intrinsic::ptrcast):
         break;
       case static_cast<uint64_t>(Intrinsic::bitcast): {
@@ -523,9 +531,9 @@ TypeRef postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
         assert_type(params[0], "Input type must be a struct",
                     Type::Kind::Struct);
         const UserTypeDecl &ret_decl =
-            ctx.mod.decls.get(DeclId::from(ret_type->payload).local);
+            decls().get(DeclId::from(ret_type->payload));
         const UserTypeDecl &param_decl =
-            ctx.mod.decls.get(DeclId::from(params[0]->payload).local);
+            decls().get(DeclId::from(params[0]->payload));
         if (ret_decl.size != param_decl.size) {
           throw std::runtime_error(
               "Struct [return]'s size doesn't match struct [param]'s size");
@@ -593,31 +601,32 @@ TypeRef postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
       }
     }
 
-    postfix.user_data = new Userdata{ret_type};
-    return ret_type;
+    TypeThing out = to_tthing(ret_type);
+    postfix.user_data = new Userdata{out};
+    return out;
   }
   std::unreachable();
 }
 
-TypeRef unary_type(TCContext &ctx, Parser::UnaryExprNode &unary) {
+TypeThing unary_type(TCContext &ctx, Parser::UnaryExprNode &unary) {
   switch (unary.kind()) {
   case Parser::UnaryExprKind::NO_UNARY: {
-    TypeRef left = postfix_type(ctx, unary.no_unary().expr());
+    TypeThing left = postfix_type(ctx, unary.no_unary().expr());
     unary.user_data = new Userdata{left};
     return left;
   }
   case Parser::UnaryExprKind::UNARY: {
-    TypeRef left = unary_type(ctx, unary.unary().expr());
+    TypeThing left = unary_type(ctx, unary.unary().expr());
     switch (unary.unary().op().kind()) {
     case Parser::UnaryOpKind::AMPERSAND: {
-      TypeRef t = types().make_pointer(left);
+      TypeThing t = to_tthing(types().make_pointer(left.t));
       unary.user_data = new Userdata{t};
       return t;
     }
     case Parser::UnaryOpKind::TIMES: {
-      assert_type(left, "Type must be pointer or reference",
+      assert_type(left.t, "Type must be pointer or reference",
                   Type::Kind::Pointer, Type::Kind::Reference);
-      TypeRef t = left->inner;
+      TypeThing t = to_tthing(left.t->inner, true);
       unary.user_data = new Userdata{t};
       return t;
     }
@@ -627,44 +636,48 @@ TypeRef unary_type(TCContext &ctx, Parser::UnaryExprNode &unary) {
     }
   }
   case Parser::UnaryExprKind::TRY_ABORT: {
-    TypeRef left = unary_type(ctx, unary.try_abort().expr());
+    TypeThing left = unary_type(ctx, unary.try_abort().expr());
+    left.is_lvalue = false;
     unary.user_data = new Userdata{left};
     return left;
   }
   case Parser::UnaryExprKind::TRY_NULLABLE: {
-    TypeRef left = unary_type(ctx, unary.try_nullable().expr());
-    TypeRef t = types().make_nullable(left);
+    TypeThing left = unary_type(ctx, unary.try_nullable().expr());
+    TypeThing t = to_tthing(types().make_nullable(left.t));
     unary.user_data = new Userdata{t};
     return t;
   }
   case Parser::UnaryExprKind::_COPY: {
-    TypeRef left = unary_type(ctx, unary._copy().expr());
-    assert_type(left, "copy expression must be a struct", Type::Kind::Struct);
+    TypeThing left = unary_type(ctx, unary._copy().expr());
+    assert_type(left.t, "copy expression must be a struct", Type::Kind::Struct);
+    left.is_lvalue = false;
     unary.user_data = new Userdata{left};
     return left;
   }
   case Parser::UnaryExprKind::_MOVE: {
-    TypeRef left = unary_type(ctx, unary._move().expr());
-    assert_type(left, "move expression must be a struct or a pointer",
+    TypeThing left = unary_type(ctx, unary._move().expr());
+    assert_type(left.t, "move expression must be a struct or a pointer",
                 Type::Kind::Struct, Type::Kind::Pointer);
+    left.is_lvalue = false;
     unary.user_data = new Userdata{left};
     return left;
   }
   }
 }
 
-TypeRef mul_type(TCContext &ctx, Parser::MulExprNode &mul) {
+TypeThing mul_type(TCContext &ctx, Parser::MulExprNode &mul) {
   if (mul.kind() == Parser::MulExprKind::NO_MUL) {
-    TypeRef left = unary_type(ctx, mul.no_mul().left());
+    TypeThing left = unary_type(ctx, mul.no_mul().left());
     mul.user_data = new Userdata{left};
     return left;
   } else {
     upgrade_types(mul.mul().left(), mul.mul().right());
 
-    TypeRef left = mul_type(ctx, mul.mul().left());
-    TypeRef right = unary_type(ctx, mul.mul().right());
+    TypeThing left = mul_type(ctx, mul.mul().left());
+    TypeThing right = unary_type(ctx, mul.mul().right());
 
-    assert_type(left, right, "Type mismatch");
+    assert_type(left.t, right.t, "Type mismatch");
+    left.is_lvalue = false;
 
     mul.user_data = new Userdata{left};
 
@@ -672,17 +685,19 @@ TypeRef mul_type(TCContext &ctx, Parser::MulExprNode &mul) {
   }
 }
 
-TypeRef add_type(TCContext &ctx, Parser::AddExprNode &add) {
+TypeThing add_type(TCContext &ctx, Parser::AddExprNode &add) {
   if (add.kind() == Parser::AddExprKind::NO_ADD) {
-    TypeRef left = mul_type(ctx, add.no_add().left());
+    TypeThing left = mul_type(ctx, add.no_add().left());
+    add.user_data = new Userdata{left};
     return left;
   } else {
     upgrade_types(add.add().left(), add.add().right());
 
-    TypeRef left = add_type(ctx, add.add().left());
-    TypeRef right = mul_type(ctx, add.add().right());
+    TypeThing left = add_type(ctx, add.add().left());
+    TypeThing right = mul_type(ctx, add.add().right());
 
-    assert_type(left, right, "Type mismatch");
+    assert_type(left.t, right.t, "Type mismatch");
+    left.is_lvalue = false;
 
     add.user_data = new Userdata{left};
 
@@ -690,17 +705,18 @@ TypeRef add_type(TCContext &ctx, Parser::AddExprNode &add) {
   }
 }
 
-TypeRef shift_type(TCContext &ctx, Parser::ShiftExprNode &shift) {
+TypeThing shift_type(TCContext &ctx, Parser::ShiftExprNode &shift) {
   if (shift.kind() == Parser::ShiftExprKind::NO_SHIFT) {
-    TypeRef left = add_type(ctx, shift.no_shift().left());
+    TypeThing left = add_type(ctx, shift.no_shift().left());
     shift.user_data = new Userdata{left};
     return left;
   } else {
-    TypeRef left = shift_type(ctx, shift.shift().left());
-    TypeRef right = add_type(ctx, shift.shift().right());
+    TypeThing left = shift_type(ctx, shift.shift().left());
+    TypeThing right = add_type(ctx, shift.shift().right());
 
-    assert_type(left, "LHS must be int", ANY_INT);
-    assert_type(right, "RHS must be int", ANY_INT);
+    assert_type(left.t, "LHS must be int", ANY_INT);
+    assert_type(right.t, "RHS must be int", ANY_INT);
+    left.is_lvalue = false;
 
     shift.user_data = new Userdata{left};
 
@@ -708,20 +724,20 @@ TypeRef shift_type(TCContext &ctx, Parser::ShiftExprNode &shift) {
   }
 }
 
-TypeRef rel_type(TCContext &ctx, Parser::RelExprNode &rel) {
+TypeThing rel_type(TCContext &ctx, Parser::RelExprNode &rel) {
   if (rel.kind() == Parser::RelExprKind::NO_REL) {
-    TypeRef left = shift_type(ctx, rel.no_rel().left());
+    TypeThing left = shift_type(ctx, rel.no_rel().left());
     rel.user_data = new Userdata{left};
     return left;
   } else {
     upgrade_types(rel.rel().left(), rel.rel().right());
 
-    TypeRef left = rel_type(ctx, rel.rel().left());
-    TypeRef right = shift_type(ctx, rel.rel().right());
+    TypeThing left = rel_type(ctx, rel.rel().left());
+    TypeThing right = shift_type(ctx, rel.rel().right());
 
-    assert_type(left, right, "Type mismatch");
+    assert_type(left.t, right.t, "Type mismatch");
 
-    TypeRef t = types().make_primitive(Type::Kind::Boolean);
+    TypeThing t = to_tthing(types().make_primitive(Type::Kind::Boolean));
 
     rel.user_data = new Userdata{t};
 
@@ -729,20 +745,20 @@ TypeRef rel_type(TCContext &ctx, Parser::RelExprNode &rel) {
   }
 }
 
-TypeRef eq_type(TCContext &ctx, Parser::EQExprNode &eq) {
+TypeThing eq_type(TCContext &ctx, Parser::EQExprNode &eq) {
   if (eq.kind() == Parser::EQExprKind::NO_EQ) {
-    TypeRef left = rel_type(ctx, eq.no_eq().left());
+    TypeThing left = rel_type(ctx, eq.no_eq().left());
     eq.user_data = new Userdata{left};
     return left;
   } else {
     upgrade_types(eq.eq().left(), eq.eq().right());
 
-    TypeRef left = eq_type(ctx, eq.eq().left());
-    TypeRef right = rel_type(ctx, eq.eq().right());
+    TypeThing left = eq_type(ctx, eq.eq().left());
+    TypeThing right = rel_type(ctx, eq.eq().right());
 
-    assert_type(left, right, "Type mismatch");
+    assert_type(left.t, right.t, "Type mismatch");
 
-    TypeRef t = types().make_primitive(Type::Kind::Boolean);
+    TypeThing t = to_tthing(types().make_primitive(Type::Kind::Boolean));
 
     eq.user_data = new Userdata{t};
 
@@ -750,18 +766,20 @@ TypeRef eq_type(TCContext &ctx, Parser::EQExprNode &eq) {
   }
 }
 
-TypeRef and_type(TCContext &ctx, Parser::ANDExprNode &ande) {
+TypeThing and_type(TCContext &ctx, Parser::ANDExprNode &ande) {
   if (ande.kind() == Parser::ANDExprKind::NO_AND) {
-    TypeRef left = eq_type(ctx, ande.no_and().left());
+    TypeThing left = eq_type(ctx, ande.no_and().left());
     ande.user_data = new Userdata{left};
     return left;
   } else {
-    TypeRef left = and_type(ctx, ande._and().left());
-    TypeRef right = eq_type(ctx, ande._and().right());
+    TypeThing left = and_type(ctx, ande._and().left());
+    TypeThing right = eq_type(ctx, ande._and().right());
 
-    assert_type(left, "Expected int", ANY_INT);
-    assert_type(right, "Expected int", ANY_INT);
-    assert_type(left, right, "Type mismatch");
+    assert_type(left.t, "Expected int", ANY_INT);
+    assert_type(right.t, "Expected int", ANY_INT);
+    assert_type(left.t, right.t, "Type mismatch");
+
+    left.is_lvalue = false;
 
     ande.user_data = new Userdata{left};
 
@@ -769,18 +787,20 @@ TypeRef and_type(TCContext &ctx, Parser::ANDExprNode &ande) {
   }
 }
 
-TypeRef xor_type(TCContext &ctx, Parser::XORExprNode &xore) {
+TypeThing xor_type(TCContext &ctx, Parser::XORExprNode &xore) {
   if (xore.kind() == Parser::XORExprKind::NO_XOR) {
-    TypeRef left = and_type(ctx, xore.no_xor().left());
+    TypeThing left = and_type(ctx, xore.no_xor().left());
     xore.user_data = new Userdata{left};
     return left;
   } else {
-    TypeRef left = xor_type(ctx, xore._xor().left());
-    TypeRef right = and_type(ctx, xore._xor().right());
+    TypeThing left = xor_type(ctx, xore._xor().left());
+    TypeThing right = and_type(ctx, xore._xor().right());
 
-    assert_type(left, "Expected int", Type::Kind::Boolean, ANY_INT);
-    assert_type(right, "Expected int", Type::Kind::Boolean, ANY_INT);
-    assert_type(left, right, "Type mismatch");
+    assert_type(left.t, "Expected int", Type::Kind::Boolean, ANY_INT);
+    assert_type(right.t, "Expected int", Type::Kind::Boolean, ANY_INT);
+    assert_type(left.t, right.t, "Type mismatch");
+
+    left.is_lvalue = false;
 
     xore.user_data = new Userdata{left};
 
@@ -788,18 +808,20 @@ TypeRef xor_type(TCContext &ctx, Parser::XORExprNode &xore) {
   }
 }
 
-TypeRef or_type(TCContext &ctx, Parser::ORExprNode &ore) {
+TypeThing or_type(TCContext &ctx, Parser::ORExprNode &ore) {
   if (ore.kind() == Parser::ORExprKind::NO_OR) {
-    TypeRef left = xor_type(ctx, ore.no_or().left());
+    TypeThing left = xor_type(ctx, ore.no_or().left());
     ore.user_data = new Userdata{left};
     return left;
   } else {
-    TypeRef left = or_type(ctx, ore._or().left());
-    TypeRef right = xor_type(ctx, ore._or().right());
+    TypeThing left = or_type(ctx, ore._or().left());
+    TypeThing right = xor_type(ctx, ore._or().right());
 
-    assert_type(left, "Expected boolean or int", ANY_INT);
-    assert_type(right, "Expected boolean or int", ANY_INT);
-    assert_type(left, right, "Type mismatch");
+    assert_type(left.t, "Expected boolean or int", ANY_INT);
+    assert_type(right.t, "Expected boolean or int", ANY_INT);
+    assert_type(left.t, right.t, "Type mismatch");
+
+    left.is_lvalue = false;
 
     ore.user_data = new Userdata{left};
 
@@ -807,17 +829,19 @@ TypeRef or_type(TCContext &ctx, Parser::ORExprNode &ore) {
   }
 }
 
-TypeRef land_type(TCContext &ctx, Parser::LANDExprNode &land) {
+TypeThing land_type(TCContext &ctx, Parser::LANDExprNode &land) {
   if (land.kind() == Parser::LANDExprKind::NO_LAND) {
-    TypeRef left = or_type(ctx, land.no_land().left());
+    TypeThing left = or_type(ctx, land.no_land().left());
     land.user_data = new Userdata{left};
     return left;
   } else {
-    TypeRef left = land_type(ctx, land.land().left());
-    TypeRef right = or_type(ctx, land.land().right());
+    TypeThing left = land_type(ctx, land.land().left());
+    TypeThing right = or_type(ctx, land.land().right());
 
-    assert_type(left, "Expected boolean", Type::Kind::Boolean);
-    assert_type(right, "Expected boolean", Type::Kind::Boolean);
+    assert_type(left.t, "Expected boolean", Type::Kind::Boolean);
+    assert_type(right.t, "Expected boolean", Type::Kind::Boolean);
+
+    left.is_lvalue = false;
 
     land.user_data = new Userdata{left};
 
@@ -825,17 +849,19 @@ TypeRef land_type(TCContext &ctx, Parser::LANDExprNode &land) {
   }
 }
 
-TypeRef lor_type(TCContext &ctx, Parser::LORExprNode &lor) {
+TypeThing lor_type(TCContext &ctx, Parser::LORExprNode &lor) {
   if (lor.kind() == Parser::LORExprKind::NO_LOR) {
-    TypeRef left = land_type(ctx, lor.no_lor().left());
+    TypeThing left = land_type(ctx, lor.no_lor().left());
     lor.user_data = new Userdata{left};
     return left;
   } else {
-    TypeRef left = lor_type(ctx, lor.lor().left());
-    TypeRef right = land_type(ctx, lor.lor().right());
+    TypeThing left = lor_type(ctx, lor.lor().left());
+    TypeThing right = land_type(ctx, lor.lor().right());
 
-    assert_type(left, "Expected boolean", Type::Kind::Boolean);
-    assert_type(right, "Expected boolean", Type::Kind::Boolean);
+    assert_type(left.t, "Expected boolean", Type::Kind::Boolean);
+    assert_type(right.t, "Expected boolean", Type::Kind::Boolean);
+
+    left.is_lvalue = false;
 
     lor.user_data = new Userdata{left};
 
@@ -843,26 +869,44 @@ TypeRef lor_type(TCContext &ctx, Parser::LORExprNode &lor) {
   }
 }
 
-TypeRef cond_type(TCContext &ctx, Parser::CondExprNode &cond) {
+TypeThing cond_type(TCContext &ctx, Parser::CondExprNode &cond) {
   if (cond.kind() == Parser::CondExprKind::NO_TERNARY) {
-    TypeRef left = lor_type(ctx, cond.no_ternary().left());
+    TypeThing left = lor_type(ctx, cond.no_ternary().left());
     cond.user_data = new Userdata{left};
     return left;
   } else {
+    upgrade_types(cond.ternary()._true(), cond.ternary()._false());
+
+    TypeThing condition = lor_type(ctx, cond.ternary().cond());
+    TypeThing left = expr_type(ctx, cond.ternary()._true());
+    /*TypeThing right = */ cond_type(ctx, cond.ternary()._false());
+
+    assert_type(condition.t, "Ternary condition must be boolean",
+                Type::Kind::Boolean);
+
+    TypeThing out = to_tthing(left.t);
+    cond.user_data = new Userdata{out};
+    return left;
   }
 }
 
-TypeRef expr_type(TCContext &ctx, Parser::ExprNode &expr) {
+TypeThing expr_type(TCContext &ctx, Parser::ExprNode &expr) {
   if (expr.kind() == Parser::ExprKind::NO_EXPR) {
-    TypeRef left = cond_type(ctx, expr.no_expr().left());
+    TypeThing left = cond_type(ctx, expr.no_expr().left());
     expr.user_data = new Userdata{left};
     return left;
   } else {
-    TypeRef left = postfix_type(ctx, expr.expr().left());
-    TypeRef right = expr_type(ctx, expr.expr().right());
-    // TODO resolve type
-    if () {
+    TypeThing left = postfix_type(ctx, expr.expr().left());
+    upgrade_type(expr.expr().right(), left.t->kind);
+
+    /*TypeThing right = */ expr_type(ctx, expr.expr().right());
+
+    if (!left.is_lvalue) {
+      throw std::runtime_error("Assignment LHS must be a lvalue");
     }
+
+    expr.user_data = new Userdata{left};
+    return left;
   }
 }
 
@@ -882,12 +926,16 @@ void check_block(TCContext &ctx, Parser::BlockNode &block) {
     codes_node = &codes_node->has().more();
   }
 
+  ctx.push_scope();
+
   for (size_t i = codes.size() - 1; i >= 0; --i) {
     check_code(ctx, codes[i]);
   }
+
+  ctx.pop_scope();
 }
 
-void check_function(const Module &mod, Parser::FunctionNode &func_node) {
+void check_function(Module &mod, Parser::FunctionNode &func_node) {
   TCContext ctx = {mod};
   if (func_node.kind() == Parser::FunctionKind::NORMAL) {
     check_block(ctx, func_node.normal().codes());

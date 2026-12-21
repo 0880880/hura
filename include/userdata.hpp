@@ -3,5 +3,5 @@
 #include "type.hpp"
 
 struct Userdata {
-  TypeRef type;
+  TypeThing type;
 };
