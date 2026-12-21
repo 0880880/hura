@@ -1,19 +1,18 @@
 #include "type.hpp"
-#include "compiler.hpp"
-#include "parse_data.h"
-#include "parser.h"
 
 #include <mutex>
 
 Symbol StringInterner::intern(std::string_view s) {
   {
     std::shared_lock l(mu);
-    if (auto it = map.find(s); it != map.end())
+    if (auto it = map.find(s); it != map.end()) {
       return it->second;
+    }
   }
   std::unique_lock l(mu);
-  if (auto it = map.find(s); it != map.end())
+  if (auto it = map.find(s); it != map.end()) {
     return it->second;
+  }
   auto &str = storage.emplace_back(s);
   Symbol id = by_id.size();
   by_id.push_back(str);
@@ -32,8 +31,9 @@ TypeRef TypeInterner::intern(const Type &candidate) {
 
   {
     std::shared_lock lock(sh.mutex);
-    if (auto it = sh.set.find(&candidate); it != sh.set.end())
+    if (auto it = sh.set.find(&candidate); it != sh.set.end()) {
       return *it;
+    }
   }
 
   std::unique_lock lock(sh.mutex);
@@ -148,7 +148,7 @@ DeclId DeclTable::declare(uint32_t module_id, UserTypeDecl::Kind k,
 
   for (auto it = first; it != last; ++it) {
     if (it->second.mod == module_id) {
-    return it->second;
+      return it->second;
     }
   }
 
@@ -173,8 +173,8 @@ DeclId DeclTable::find(uint32_t module_id, Symbol name) {
     }
   }
 
-    throw std::runtime_error("Unknown type declaration");
-  }
+  throw std::runtime_error("Unknown type declaration");
+}
 
 UserTypeDecl &DeclTable::get(DeclId id) {
   std::shared_lock l(mu);
