@@ -140,15 +140,20 @@ TypeRef TypeInterner::make_enum(DeclId id) {
   return intern({.kind = Type::Kind::Enum, .payload = id.value()});
 }
 
-LocalDeclId DeclTable::declare(UserTypeDecl::Kind k, Symbol name) {
+DeclId DeclTable::declare(uint32_t module_id, UserTypeDecl::Kind k,
+                          Symbol name) {
   std::unique_lock l(mu);
 
-  if (auto it = by_name.find(name); it != by_name.end()) {
+  auto [first, last] = by_name.equal_range(name);
+
+  for (auto it = first; it != last; ++it) {
+    if (it->second.mod == module_id) {
     return it->second;
+    }
   }
 
-  LocalDeclId id = static_cast<LocalDeclId>(decls.size());
-  decls.emplace_back(UserTypeDecl{
+  DeclId id{module_id, static_cast<LocalDeclId>(decls.size())};
+  decls[module_id].emplace_back(UserTypeDecl{
       .kind = k,
       .name = name,
   });
@@ -157,18 +162,21 @@ LocalDeclId DeclTable::declare(UserTypeDecl::Kind k, Symbol name) {
   return id;
 }
 
-LocalDeclId DeclTable::find(Symbol name) {
+DeclId DeclTable::find(uint32_t module_id, Symbol name) {
   std::shared_lock l(mu);
 
-  auto it = by_name.find(name);
-  if (it == by_name.end()) {
+  auto [first, last] = by_name.equal_range(name);
+
+  for (auto it = first; it != last; ++it) {
+    if (it->second.mod == module_id) {
+      return it->second;
+    }
+  }
+
     throw std::runtime_error("Unknown type declaration");
   }
 
-  return it->second;
-}
-
-UserTypeDecl &DeclTable::get(LocalDeclId id) {
+UserTypeDecl &DeclTable::get(DeclId id) {
   std::shared_lock l(mu);
-  return decls[id];
+  return decls[id.mod][id.local];
 }

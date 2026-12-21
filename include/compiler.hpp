@@ -23,7 +23,6 @@ public:
 
   const std::filesystem::path path;
   std::string_view view;
-  DeclTable decls;
   std::vector<Export> exports = {};
   std::vector<Import> imports = {};
 
@@ -37,8 +36,7 @@ public:
   Module(Module &&other) noexcept
       : starts(std::move(other.starts)), mm(std::move(other.mm)), id(other.id),
         path(std::move(other.path)), view(other.view),
-        decls(std::move(other.decls)), exports(std::move(other.exports)),
-        imports(std::move(other.imports)),
+        exports(std::move(other.exports)), imports(std::move(other.imports)),
         tokens_kind(std::move(other.tokens_kind)),
         tokens_ptr(std::move(other.tokens_ptr)),
         tokens_len(std::move(other.tokens_len)) {}

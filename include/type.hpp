@@ -15,6 +15,8 @@
 using Symbol = uint32_t;
 using LocalDeclId = uint32_t;
 
+#define GLOBAL_DECL 31415926
+
 struct DeclId {
   uint32_t mod;
   LocalDeclId local;
@@ -226,8 +228,8 @@ struct UserTypeDecl {
 
 class DeclTable {
   std::shared_mutex mu;
-  std::deque<UserTypeDecl> decls;
-  std::unordered_map<Symbol, LocalDeclId> by_name;
+  std::unordered_map<uint32_t, std::deque<UserTypeDecl>> decls;
+  std::unordered_multimap<Symbol, DeclId> by_name;
 
 public:
   DeclTable() = default;
@@ -242,13 +244,18 @@ public:
     by_name = std::move(other.by_name);
   }
 
-  LocalDeclId declare(UserTypeDecl::Kind k, Symbol name);
-  LocalDeclId find(Symbol name);
-  UserTypeDecl &get(LocalDeclId id);
+  DeclId declare(uint32_t module_id, UserTypeDecl::Kind k, Symbol name);
+  DeclId find(uint32_t module_id, Symbol name);
+  UserTypeDecl &get(DeclId id);
 };
 
 inline TypeInterner &types() {
   static TypeInterner *inst = new TypeInterner;
+  return *inst;
+}
+
+inline DeclTable &decls() {
+  static DeclTable *inst = new DeclTable;
   return *inst;
 }
 
