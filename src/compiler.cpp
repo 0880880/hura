@@ -181,10 +181,10 @@ void create_builtin_decls() {
                                .is_public = false});
     str.fields.push_back(Field{.name = strings().intern("length"),
                                .type = types().make_primitive(Type::Kind::U64),
-                               .offset = 4,
+                               .offset = 8,
                                .is_public = true});
-    str.size = 8;
-    str.align = 8;
+    str.size = 16;
+    str.align = 16;
     str.complete = true;
   } // str
   { // string
@@ -194,13 +194,13 @@ void create_builtin_decls() {
     str.fields.push_back(Field{.name = strings().intern("buffer"),
                                .type = types().make_pointer(types().make_primitive(Type::Kind::U8)),
                                .offset = 0,
-                               .is_public = true});
+                               .is_public = false});
     str.fields.push_back(Field{.name = strings().intern("length"),
                                .type = types().make_primitive(Type::Kind::U64),
-                               .offset = 4,
+                               .offset = 16,
                                .is_public = true});
-    str.size = 8;
-    str.align = 8;
+    str.size = 16;
+    str.align = 16;
     str.complete = true;
   } // string
 }
