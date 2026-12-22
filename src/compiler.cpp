@@ -4,6 +4,7 @@
 #include "lexer.h"
 #include "parse_data.h"
 #include "parser.h"
+#include "type.hpp"
 
 #include <assert.h>
 #include <cstddef>
@@ -170,11 +171,47 @@ void process(std::latch &sync) {
   // IR codegen
 }
 
+void create_builtin_decls() {
+  { // str
+    DeclId id = decls().declare(GLOBAL_DECL, UserTypeDecl::Kind::Struct, strings().intern("str"));
+    UserTypeDecl str = decls().get(id);
+    str.fields.push_back(Field{.name = strings().intern("buffer"),
+                               .type = types().make_pointer(types().make_primitive(Type::Kind::U8)),
+                               .offset = 0,
+                               .is_public = false});
+    str.fields.push_back(Field{.name = strings().intern("length"),
+                               .type = types().make_primitive(Type::Kind::U64),
+                               .offset = 4,
+                               .is_public = true});
+    str.size = 8;
+    str.align = 8;
+    str.complete = true;
+  } // str
+  { // string
+    DeclId id
+        = decls().declare(GLOBAL_DECL, UserTypeDecl::Kind::Struct, strings().intern("string"));
+    UserTypeDecl str = decls().get(id);
+    str.fields.push_back(Field{.name = strings().intern("buffer"),
+                               .type = types().make_pointer(types().make_primitive(Type::Kind::U8)),
+                               .offset = 0,
+                               .is_public = true});
+    str.fields.push_back(Field{.name = strings().intern("length"),
+                               .type = types().make_primitive(Type::Kind::U64),
+                               .offset = 4,
+                               .is_public = true});
+    str.size = 8;
+    str.align = 8;
+    str.complete = true;
+  } // string
+}
+
 void Compiler::start() {
   constexpr int num_threads = 1;
 
   std::latch sync(num_threads);
   std::vector<std::jthread> pool;
+
+  create_builtin_decls();
 
   for (int i = 0; i < num_threads; ++i) {
     size_t from = 0, to = 1;

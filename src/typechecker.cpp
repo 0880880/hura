@@ -332,7 +332,7 @@ TypeThing primary_type(TCContext &ctx, Parser::PrimaryNode &primary) {
   }
   case Parser::PrimaryKind::STRING: {
     TypeThing t = to_tthing(types().make_struct(
-        decls().declare(GLOBAL_DECL, UserTypeDecl::Kind::Struct, strings().intern("string"))));
+        decls().declare(GLOBAL_DECL, UserTypeDecl::Kind::Struct, strings().intern("str"))));
     primary.user_data = new Userdata{t};
     return t;
   }

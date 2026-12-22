@@ -142,7 +142,7 @@ DeclId DeclTable::declare(uint32_t module_id, UserTypeDecl::Kind k, Symbol name)
     }
   }
 
-  DeclId id{module_id, static_cast<LocalDeclId>(decls.size())};
+  DeclId id{module_id, static_cast<LocalDeclId>(decls[module_id].size())};
   decls[module_id].emplace_back(UserTypeDecl{
     .kind = k,
     .name = name,
