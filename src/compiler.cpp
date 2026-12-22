@@ -20,9 +20,7 @@ std::string_view Module::get_line(size_t line) const {
 
   size_t start = static_cast<size_t>(starts[line]);
 
-  size_t end = (line + 1 < starts.size())
-                   ? static_cast<size_t>(starts[line + 1])
-                   : view.size();
+  size_t end = (line + 1 < starts.size()) ? static_cast<size_t>(starts[line + 1]) : view.size();
 
   if (end > start && view[end - 1] == '\n') {
     end -= 1;
@@ -37,12 +35,9 @@ static std::vector<Module> modules;
 
 Module &Compiler::get_module() { return modules[current_file]; }
 
-void Compiler::schedule(std::filesystem::path &path) {
-  modules.push_back(Module(mods++, path));
-}
+void Compiler::schedule(std::filesystem::path &path) { modules.push_back(Module(mods++, path)); }
 
-inline void lex(std::vector<uint8_t> &tokens_kind,
-                std::vector<const char *> &tokens_ptr,
+inline void lex(std::vector<uint8_t> &tokens_kind, std::vector<const char*> &tokens_ptr,
                 std::vector<size_t> &tokens_len) {
 
   Module &mod = Compiler::get_module();
@@ -51,14 +46,14 @@ inline void lex(std::vector<uint8_t> &tokens_kind,
   while (true) {
     size_t token_start = 0, token_end = 0;
 
-    uint8_t kind = next_token(mod.view.data() + pos, mod.view.size() - pos,
-                              &token_start, &token_end);
+    uint8_t kind
+        = next_token(mod.view.data() + pos, mod.view.size() - pos, &token_start, &token_end);
 
     const size_t abs_start = pos + token_start;
 
     if (kind == TOKEN_KIND_NULL) {
-      std::cerr << "error: unexpected character '" << mod.view[abs_start]
-                << "' at offset " << abs_start << "\n";
+      std::cerr << "error: unexpected character '" << mod.view[abs_start] << "' at offset "
+                << abs_start << "\n";
       pos = abs_start + 1;
       continue;
     }
@@ -69,8 +64,7 @@ inline void lex(std::vector<uint8_t> &tokens_kind,
     tokens_ptr.push_back(mod.view.data() + abs_start);
     tokens_len.push_back(abs_end - abs_start);
 
-    std::cout << "token kind " << token_name(kind) << " [" << abs_start << ", "
-              << abs_end << "): '"
+    std::cout << "token kind " << token_name(kind) << " [" << abs_start << ", " << abs_end << "): '"
               << mod.view.substr(abs_start, abs_end - abs_start) << "'\n";
 
     pos = abs_end;
@@ -81,16 +75,14 @@ inline void lex(std::vector<uint8_t> &tokens_kind,
   }
 }
 
-void dump(const Nodes &n, std::vector<uint8_t> &tokens_kind,
-          std::vector<const char *> &tokens_ptr,
+void dump(const Nodes &n, std::vector<uint8_t> &tokens_kind, std::vector<const char*> &tokens_ptr,
           std::vector<size_t> &tokens_len, size_t i, int depth = 0) {
   const Node &node = n.nodes[i];
   printf("%*s", depth * 2, "");
   std::cout << kind_name(node.kind);
   if (node.kind < 128) {
     std::cout << ": \"";
-    std::cout << std::string_view{tokens_ptr[node.start_token],
-                                  tokens_len[node.start_token]};
+    std::cout << std::string_view{tokens_ptr[node.start_token], tokens_len[node.start_token]};
     std::cout << "\"";
   }
   std::cout << "\n";
@@ -121,19 +113,16 @@ void process(std::latch &sync) {
 
   size_t i = nodes.len - 1;
   while (true) {
-    if (nodes.nodes[i].kind == NONTERMINAL_ID_PROGRAM ||
-        nodes.nodes[i].kind == NONTERMINAL_ID_TL_STATEMENT) {
+    if (nodes.nodes[i].kind == NONTERMINAL_ID_PROGRAM
+        || nodes.nodes[i].kind == NONTERMINAL_ID_TL_STATEMENT) {
       i--;
       continue;
     } else if (nodes.nodes[i].kind == NONTERMINAL_ID_IMPORT_S) {
-      const Node &lib_node =
-          Parser::as<Parser::ImportNode>(nodes.nodes[i]).library();
-      const Node &mod_node =
-          Parser::as<Parser::ImportNode>(nodes.nodes[i]).mod();
+      const Node &lib_node = Parser::as<Parser::ImportNode>(nodes.nodes[i]).library();
+      const Node &mod_node = Parser::as<Parser::ImportNode>(nodes.nodes[i]).mod();
       mod.imports.emplace_back(substr(mod, lib_node), substr(mod, mod_node));
     } else if (nodes.nodes[i].kind == NONTERMINAL_ID_STRUCT_S) {
-      const Parser::StructNode &struct_node =
-          Parser::as<Parser::StructNode>(nodes.nodes[i]);
+      const Parser::StructNode &struct_node = Parser::as<Parser::StructNode>(nodes.nodes[i]);
       StructExport exp;
       switch (struct_node.name().kind()) {
       case Parser::StructNameKind::NORMAL:
@@ -143,25 +132,20 @@ void process(std::latch &sync) {
         throw std::runtime_error("[Export]: Generic struct not supported yet");
         break;
       }
-      exp.visible =
-          struct_node.visibility().kind() == Parser::VisibilityKind::_PUBLIC;
-      const Parser::StructMembersNode *members = &struct_node.members();
+      exp.visible = struct_node.visibility().kind() == Parser::VisibilityKind::_PUBLIC;
+      const Parser::StructMembersNode* members = &struct_node.members();
       while (members->kind() == Parser::StructMembersKind::HAS) {
         const Parser::StructMemberNode &m = members->has().member();
-        if (auto *func = m.try_as<Parser::StructMember_functionNode>()) {
+        if (auto* func = m.try_as<Parser::StructMember_functionNode>()) {
           exp.functions.push_back(FunctionExport(mod, func->get()));
-        } else if (auto *var = m.try_as<Parser::StructMember_variableNode>()) {
+        } else if (auto* var = m.try_as<Parser::StructMember_variableNode>()) {
           exp.vars.push_back(StructExport::Var{
-              parse_type(mod, var->type()),
-              std::string(substr(mod, var->name())), false,
-              var->visibility().kind() == Parser::VisibilityKind::_PUBLIC});
-        } else if (auto *readonly_var =
-                       m.try_as<Parser::StructMember_readonly_variableNode>()) {
+            parse_type(mod, var->type()), std::string(substr(mod, var->name())), false,
+            var->visibility().kind() == Parser::VisibilityKind::_PUBLIC});
+        } else if (auto* readonly_var = m.try_as<Parser::StructMember_readonly_variableNode>()) {
           exp.vars.push_back(StructExport::Var{
-              parse_type(mod, readonly_var->type()),
-              std::string(substr(mod, readonly_var->name())), false,
-              readonly_var->visibility().kind() ==
-                  Parser::VisibilityKind::_PUBLIC});
+            parse_type(mod, readonly_var->type()), std::string(substr(mod, readonly_var->name())),
+            false, readonly_var->visibility().kind() == Parser::VisibilityKind::_PUBLIC});
         }
         members = &members->has().members();
       }
@@ -169,8 +153,7 @@ void process(std::latch &sync) {
     } else if (nodes.nodes[i].kind == NONTERMINAL_ID_FUNCTION) {
       mod.exports.emplace_back(
           Export::Kind::Function,
-          FunctionExport(mod,
-                         Parser::as<Parser::FunctionNode>(nodes.nodes[i])));
+          FunctionExport(mod, Parser::as<Parser::FunctionNode>(nodes.nodes[i])));
     } else {
       std::cout << "Skipping " << kind_name(nodes.nodes[i].kind) << std::endl;
     }

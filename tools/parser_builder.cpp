@@ -1,20 +1,14 @@
+#include "base.h"
+#include "error.hpp"
+#include "llvm/IR/PassManager.h"
+#include "llvm/Passes/PassBuilder.h"
+#include "llvm/Transforms/Utils/Mem2Reg.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <deque>
 #include <fstream>
 #include <iostream>
-#include <map>
-#include <numeric>
-#include <optional>
-#include <ranges>
-#include <set>
-#include <string>
-#include <utility>
-#include <vector>
-
-#include "llvm/IR/PassManager.h"
-#include "llvm/Passes/PassBuilder.h"
-#include "llvm/Transforms/Utils/Mem2Reg.h"
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/DerivedTypes.h>
@@ -35,9 +29,14 @@
 #include <llvm/Transforms/Scalar/JumpThreading.h>
 #include <llvm/Transforms/Scalar/SCCP.h>
 #include <llvm/Transforms/Scalar/SimplifyCFG.h>
-
-#include "base.h"
-#include "error.hpp"
+#include <map>
+#include <numeric>
+#include <optional>
+#include <ranges>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
 
 struct Production {
   bool is_terminal;
@@ -47,20 +46,17 @@ struct Production {
 
   static Production terminal(uint8_t kind) { return {true, false, "", kind}; }
 
-  static Production nonterminal(std::string name) {
-    return {false, false, name, 0};
-  }
+  static Production nonterminal(std::string name) { return {false, false, name, 0}; }
 
   static Production epsilon() { return {false, true, "", 0}; }
 
-  std::string
-  to_string(const std::function<std::string(uint8_t)> &mapper) const {
+  std::string to_string(const std::function<std::string(uint8_t)> &mapper) const {
     return is_epsilon ? "ε" : (is_terminal ? mapper(token_kind) : value);
   }
 
   constexpr bool operator==(const Production &other) const {
-    return is_terminal == other.is_terminal && token_kind == other.token_kind &&
-           value == other.value && is_epsilon == other.is_epsilon;
+    return is_terminal == other.is_terminal && token_kind == other.token_kind
+        && value == other.value && is_epsilon == other.is_epsilon;
   }
 
   auto operator<=>(const Production &other) const {
@@ -85,9 +81,7 @@ struct GrammarDefinition {
   std::vector<std::optional<std::string>> names;
   bool has_alternates;
 
-  constexpr size_t real_size() const {
-    return (g.size() == 1 && g[0].is_epsilon) ? 0 : g.size();
-  }
+  constexpr size_t real_size() const { return (g.size() == 1 && g[0].is_epsilon) ? 0 : g.size(); }
 
   bool operator==(const GrammarDefinition &) const = default;
 };
@@ -99,8 +93,7 @@ struct LRItem {
   size_t cursor = 0;
 
   constexpr bool eof(int offset) const {
-    return cursor + offset == prods.size() ||
-           (prods.size() == 1 && prods[0].is_epsilon);
+    return cursor + offset == prods.size() || (prods.size() == 1 && prods[0].is_epsilon);
   }
 
   constexpr bool eof() const { return eof(0); }
@@ -111,8 +104,7 @@ struct LRItem {
     return (prods.size() == 1 && prods[0].is_epsilon) ? 0 : prods.size();
   }
 
-  std::string
-  to_string(const std::function<std::string(uint8_t)> &mapper) const {
+  std::string to_string(const std::function<std::string(uint8_t)> &mapper) const {
     std::string gs;
     for (size_t i = 0; i < prods.size(); ++i) {
       const Production &prod = prods[i];
@@ -134,8 +126,7 @@ struct LRItem {
     return from + " -> " + gs;
   }
 
-  std::string
-  to_label(const std::function<std::string(uint8_t)> &mapper) const {
+  std::string to_label(const std::function<std::string(uint8_t)> &mapper) const {
     std::string gs;
     for (size_t i = 0; i < prods.size(); ++i) {
       const Production &prod = prods[i];
@@ -216,7 +207,7 @@ struct LALRKey {
 };
 
 struct StateIRData {
-  llvm::BasicBlock *start_bb;
+  llvm::BasicBlock* start_bb;
 };
 
 constexpr inline uint32_t pack(uint8_t shifted, uint16_t stack_index) {
@@ -260,137 +251,113 @@ private:
 
   std::vector<std::vector<int>> GOTO_table;
 
-  std::map<size_t, llvm::BasicBlock *> reduce_bb_map;
+  std::map<size_t, llvm::BasicBlock*> reduce_bb_map;
 
   std::unique_ptr<llvm::LLVMContext> context;
   std::unique_ptr<llvm::Module> mod;
   std::map<std::string, uint8_t> token_kind_map;
-  llvm::Function *function;
-  llvm::IntegerType *i1_type;
-  llvm::IntegerType *i8_type;
-  llvm::IntegerType *i32_type;
-  llvm::IntegerType *size_type;
-  llvm::PointerType *ptr_type;
-  llvm::Type *void_type;
-  llvm::StructType *node_type;
-  llvm::StructType *storage_type;
+  llvm::Function* function;
+  llvm::IntegerType* i1_type;
+  llvm::IntegerType* i8_type;
+  llvm::IntegerType* i32_type;
+  llvm::IntegerType* size_type;
+  llvm::PointerType* ptr_type;
+  llvm::Type* void_type;
+  llvm::StructType* node_type;
+  llvm::StructType* storage_type;
 
-  llvm::Value *stack_alloca;
-  llvm::Value *i_alloca;
+  llvm::Value* stack_alloca;
+  llvm::Value* i_alloca;
 
-  llvm::Value *fn_param_out;
-  llvm::Value *fn_param_tokens;
-  llvm::Value *fn_param_len;
+  llvm::Value* fn_param_out;
+  llvm::Value* fn_param_tokens;
+  llvm::Value* fn_param_len;
 
-  void reserve_storage(llvm::IRBuilder<> &builder, llvm::Type *inner_type,
-                       llvm::Value *storage, size_t reserved) {
-    llvm::Value *sp_ptr =
-        builder.CreateStructGEP(storage_type, storage, 0, "get_ptr");
-    llvm::Value *len_ptr =
-        builder.CreateStructGEP(storage_type, storage, 1, "get_len");
-    llvm::Value *cap_ptr =
-        builder.CreateStructGEP(storage_type, storage, 2, "get_cap");
+  void reserve_storage(llvm::IRBuilder<> &builder, llvm::Type* inner_type, llvm::Value* storage,
+                       size_t reserved) {
+    llvm::Value* sp_ptr = builder.CreateStructGEP(storage_type, storage, 0, "get_ptr");
+    llvm::Value* len_ptr = builder.CreateStructGEP(storage_type, storage, 1, "get_len");
+    llvm::Value* cap_ptr = builder.CreateStructGEP(storage_type, storage, 2, "get_cap");
 
-    llvm::FunctionCallee malloc_fn =
-        mod->getOrInsertFunction("malloc", ptr_type, size_type);
+    llvm::FunctionCallee malloc_fn = mod->getOrInsertFunction("malloc", ptr_type, size_type);
     const llvm::DataLayout &DL = mod->getDataLayout();
 
-    llvm::Value *heap = builder.CreateCall(
-        malloc_fn, llvm::ConstantInt::get(
-                       size_type, DL.getTypeAllocSize(inner_type) * reserved));
+    llvm::Value* heap = builder.CreateCall(
+        malloc_fn, llvm::ConstantInt::get(size_type, DL.getTypeAllocSize(inner_type) * reserved));
     builder.CreateStore(heap, sp_ptr);
     builder.CreateStore(llvm::ConstantInt::get(size_type, reserved), cap_ptr);
     builder.CreateStore(llvm::ConstantInt::get(size_type, 0), len_ptr);
   }
 
-  void push_storage(llvm::IRBuilder<> &builder, llvm::Type *inner_type,
-                    llvm::Value *storage, llvm::Value *val) {
+  void push_storage(llvm::IRBuilder<> &builder, llvm::Type* inner_type, llvm::Value* storage,
+                    llvm::Value* val) {
 
-    llvm::Value *len_ptr =
-        builder.CreateStructGEP(storage_type, storage, 1, "get_len");
-    llvm::Value *len = builder.CreateLoad(size_type, len_ptr);
-    llvm::Value *cap_ptr =
-        builder.CreateStructGEP(storage_type, storage, 2, "get_cap");
-    llvm::Value *cap = builder.CreateLoad(size_type, cap_ptr);
-    llvm::Value *should_realloc = builder.CreateICmpUGE(len, cap);
+    llvm::Value* len_ptr = builder.CreateStructGEP(storage_type, storage, 1, "get_len");
+    llvm::Value* len = builder.CreateLoad(size_type, len_ptr);
+    llvm::Value* cap_ptr = builder.CreateStructGEP(storage_type, storage, 2, "get_cap");
+    llvm::Value* cap = builder.CreateLoad(size_type, cap_ptr);
+    llvm::Value* should_realloc = builder.CreateICmpUGE(len, cap);
 
-    llvm::BasicBlock *realloc_br =
-        llvm::BasicBlock::Create(*context, "realloc_br", function);
-    llvm::BasicBlock *resume_br =
-        llvm::BasicBlock::Create(*context, "resume_br", function);
+    llvm::BasicBlock* realloc_br = llvm::BasicBlock::Create(*context, "realloc_br", function);
+    llvm::BasicBlock* resume_br = llvm::BasicBlock::Create(*context, "resume_br", function);
 
     builder.CreateCondBr(should_realloc, realloc_br, resume_br);
 
     builder.SetInsertPoint(realloc_br);
     {
-      llvm::FunctionCallee realloc_fn =
-          mod->getOrInsertFunction("realloc", ptr_type, ptr_type, size_type);
+      llvm::FunctionCallee realloc_fn
+          = mod->getOrInsertFunction("realloc", ptr_type, ptr_type, size_type);
       const llvm::DataLayout &DL = mod->getDataLayout();
 
-      llvm::Value *sp_ptr =
-          builder.CreateStructGEP(storage_type, storage, 0, "get_ptr");
-      llvm::Value *sp = builder.CreateLoad(ptr_type, sp_ptr);
-      llvm::Value *new_cap =
-          builder.CreateShl(cap, llvm::ConstantInt::get(size_type, 1));
+      llvm::Value* sp_ptr = builder.CreateStructGEP(storage_type, storage, 0, "get_ptr");
+      llvm::Value* sp = builder.CreateLoad(ptr_type, sp_ptr);
+      llvm::Value* new_cap = builder.CreateShl(cap, llvm::ConstantInt::get(size_type, 1));
       builder.CreateStore(new_cap, cap_ptr);
-      llvm::Value *new_size = builder.CreateMul(
-          new_cap,
-          llvm::ConstantInt::get(size_type, DL.getTypeAllocSize(inner_type)));
-      llvm::Value *new_ptr =
-          builder.CreateCall(realloc_fn, {sp, new_size}, "realloc_storage");
+      llvm::Value* new_size = builder.CreateMul(
+          new_cap, llvm::ConstantInt::get(size_type, DL.getTypeAllocSize(inner_type)));
+      llvm::Value* new_ptr = builder.CreateCall(realloc_fn, {sp, new_size}, "realloc_storage");
       builder.CreateStore(new_ptr, sp_ptr);
       builder.CreateBr(resume_br);
     }
 
     builder.SetInsertPoint(resume_br);
-    llvm::Value *sp_ptr =
-        builder.CreateStructGEP(storage_type, storage, 0, "get_ptr");
-    llvm::Value *sp = builder.CreateLoad(ptr_type, sp_ptr);
+    llvm::Value* sp_ptr = builder.CreateStructGEP(storage_type, storage, 0, "get_ptr");
+    llvm::Value* sp = builder.CreateLoad(ptr_type, sp_ptr);
     sp = builder.CreateLoad(ptr_type, sp_ptr);
 
-    llvm::Value *back_ptr =
-        builder.CreateInBoundsGEP(inner_type, sp, len, "storage_back");
+    llvm::Value* back_ptr = builder.CreateInBoundsGEP(inner_type, sp, len, "storage_back");
     builder.CreateStore(val, back_ptr);
 
-    llvm::Value *new_len =
-        builder.CreateAdd(len, llvm::ConstantInt::get(size_type, 1));
+    llvm::Value* new_len = builder.CreateAdd(len, llvm::ConstantInt::get(size_type, 1));
     builder.CreateStore(new_len, len_ptr);
   }
 
-  void pop_storage(llvm::IRBuilder<> &builder, llvm::Value *storage, int N) {
-    llvm::Value *len_ptr =
-        builder.CreateStructGEP(storage_type, storage, 1, "get_len");
-    llvm::Value *len = builder.CreateLoad(size_type, len_ptr);
-    llvm::Value *new_len =
-        builder.CreateSub(len, llvm::ConstantInt::get(size_type, N));
+  void pop_storage(llvm::IRBuilder<> &builder, llvm::Value* storage, int N) {
+    llvm::Value* len_ptr = builder.CreateStructGEP(storage_type, storage, 1, "get_len");
+    llvm::Value* len = builder.CreateLoad(size_type, len_ptr);
+    llvm::Value* new_len = builder.CreateSub(len, llvm::ConstantInt::get(size_type, N));
     builder.CreateStore(new_len, len_ptr);
   }
 
-  llvm::Value *back_storage(llvm::IRBuilder<> &builder, llvm::Type *inner_type,
-                            llvm::Value *storage) {
-    llvm::Value *sp_ptr =
-        builder.CreateStructGEP(storage_type, storage, 0, "get_ptr");
-    llvm::Value *sp = builder.CreateLoad(ptr_type, sp_ptr);
-    llvm::Value *len_ptr =
-        builder.CreateStructGEP(storage_type, storage, 1, "get_len");
-    llvm::Value *len = builder.CreateLoad(size_type, len_ptr);
+  llvm::Value* back_storage(llvm::IRBuilder<> &builder, llvm::Type* inner_type,
+                            llvm::Value* storage) {
+    llvm::Value* sp_ptr = builder.CreateStructGEP(storage_type, storage, 0, "get_ptr");
+    llvm::Value* sp = builder.CreateLoad(ptr_type, sp_ptr);
+    llvm::Value* len_ptr = builder.CreateStructGEP(storage_type, storage, 1, "get_len");
+    llvm::Value* len = builder.CreateLoad(size_type, len_ptr);
 
-    llvm::Value *end =
-        builder.CreateSub(len, llvm::ConstantInt::get(size_type, 1));
+    llvm::Value* end = builder.CreateSub(len, llvm::ConstantInt::get(size_type, 1));
     return builder.CreateInBoundsGEP(inner_type, sp, end);
   }
 
-  llvm::Value *peek_storage(llvm::IRBuilder<> &builder, llvm::Type *inner_type,
-                            llvm::Value *storage) {
-    return builder.CreateLoad(inner_type,
-                              back_storage(builder, inner_type, storage));
+  llvm::Value* peek_storage(llvm::IRBuilder<> &builder, llvm::Type* inner_type,
+                            llvm::Value* storage) {
+    return builder.CreateLoad(inner_type, back_storage(builder, inner_type, storage));
   }
 
-  void free_storage(llvm::IRBuilder<> &builder, llvm::Value *storage) {
-    llvm::FunctionCallee free_fn =
-        mod->getOrInsertFunction("free", void_type, ptr_type);
-    llvm::Value *sp_ptr =
-        builder.CreateStructGEP(storage_type, storage, 0, "get_ptr");
+  void free_storage(llvm::IRBuilder<> &builder, llvm::Value* storage) {
+    llvm::FunctionCallee free_fn = mod->getOrInsertFunction("free", void_type, ptr_type);
+    llvm::Value* sp_ptr = builder.CreateStructGEP(storage_type, storage, 0, "get_ptr");
     builder.CreateCall(free_fn, builder.CreateLoad(ptr_type, sp_ptr));
   }
 
@@ -407,21 +374,20 @@ private:
     header_file << "#include <stdint.h>\n";
     header_file << "#include \"lexer.h\"\n";
 
-    for (auto const &[name, id] : nonterminal_id_map) {
-      header_file << "#define NONTERMINAL_ID_" << name << " "
-                  << (static_cast<int>(id) + 128) << "\n";
+    for (const auto &[name, id] : nonterminal_id_map) {
+      header_file << "#define NONTERMINAL_ID_" << name << " " << (static_cast<int>(id) + 128)
+                  << "\n";
     }
 
-    header_file << "#ifdef __cplusplus\n#include <type_traits>\nextern \"C\" "
-                   "{\n#endif\n";
+    header_file << "#ifdef __cplusplus\n#include <type_traits>\nextern \"C\" " "{\n#endif\n";
 
     header_file << "static const char *kind_name(uint8_t kind) {\n";
     header_file << "switch(kind) {\n";
-    for (auto const &[name, id] : nonterminal_id_map) {
+    for (const auto &[name, id] : nonterminal_id_map) {
       header_file << "case " << (static_cast<int>(id) + 128) << ": return "
                   << "\"" << name << "\";\n";
     }
-    for (auto const &[id, token_name] : id_token_map) {
+    for (const auto &[id, token_name] : id_token_map) {
       header_file << "case " << static_cast<int>(id) << ": return "
                   << "\"" << token_name << "\";\n";
     }
@@ -429,80 +395,25 @@ private:
     header_file << "}\n";
     header_file << "}\n\n";
 
-    header_file
-        << "\n"
-           "struct Node {\n"
-           "  size_t start_token;\n"
-           "  size_t end_token;\n"
-           "  void *user_data;\n"
-           "  uint32_t subtree_size;\n"
-           "  uint8_t kind;\n"
-           "  uint8_t alt_idx;\n"
-           "  uint8_t children_count;\n"
-           "#ifdef __cplusplus\n"
-           "  bool is_empty() const {return children_count == 0;}\n"
-           "  const Node &operator [](size_t idx) const {\n"
-           "    const Node *i = this-1;\n"
-           "    for (size_t j = 0; j < idx; ++j) {i -= i->subtree_size;}\n"
-           "    return *i;\n"
-           "  }\n"
-           "#endif\n"
-           "};\n"
-           "#ifdef "
-           "__cplusplus\nstatic_assert(std::is_standard_layout_v<Node>);\n#"
-           "endif\n";
-
-    header_file << "\n"
-                   "typedef struct Nodes {\n"
-                   "  Node *nodes;\n"
-                   "  size_t len;\n"
-                   "  size_t cap;\n"
-                   "} Nodes;\n";
+    header_file << "\n" "struct Node {\n" "  size_t start_token;\n" "  size_t end_token;\n" "  void *user_data;\n" "  uint32_t subtree_size;\n" "  uint8_t kind;\n" "  uint8_t alt_idx;\n" "  uint8_t children_count;\n" "#ifdef __cplusplus\n" "  bool is_empty() const {return children_count == 0;}\n" "  const Node &operator [](size_t idx) const {\n" "    const Node *i = this-1;\n" "    for (size_t j = 0; j < idx; ++j) {i -= i->subtree_size;}\n" "    return *i;\n" "  }\n" "#endif\n" "};\n" "#ifdef " "__cplusplus\nstatic_assert(std::is_standard_layout_v<Node>);\n#" "endif\n";
 
     header_file
-        << "void parse(Nodes *out_nodes, uint8_t* tokens, size_t len);\n";
+        << "\n" "typedef struct Nodes {\n" "  Node *nodes;\n" "  size_t len;\n" "  size_t cap;\n" "} Nodes;\n";
+
+    header_file << "void parse(Nodes *out_nodes, uint8_t* tokens, size_t len);\n";
 
     header_file << "#ifdef __cplusplus\n}\n";
 
     header_file << "\nnamespace Parser {\n";
 
     header_file
-        << "template<class T, class... Ts>\n"
-           "constexpr bool is_child_type = (std::is_same_v<T, Ts> || ...);\n";
+        << "template<class T, class... Ts>\n" "constexpr bool is_child_type = (std::is_same_v<T, Ts> || ...);\n";
 
     header_file
-        << "template <class Derived>\n"
-           "struct View : Node {\n"
-           "    View()                       = delete;\n"
-           "    View(const View&)            = delete;\n"
-           "    View& operator=(const View&) = delete;\n"
-           "    ~View()                      = delete;\n"
-           "    static Derived& from(Node& n) noexcept { check(); "
-           "return static_cast<Derived&>(n); }\n"
-           "    static const Derived& from(const Node& n) noexcept { check(); "
-           "return static_cast<const Derived&>(n); }\n"
-           "    static Derived *from(Node *n) noexcept { check(); "
-           "return static_cast<Derived*>(n); }\n"
-           "    Node&       raw()       noexcept { return *this; }\n"
-           "    const Node& raw() const noexcept { return *this; }\n"
-           "private:\n"
-           "    static constexpr void check() {\n"
-           "        static_assert(sizeof(Derived) == sizeof(Node),   "
-           "\" view must not add data members \");\n"
-           "        static_assert(alignof(Derived) == alignof(Node), "
-           "\" view must not change alignment \");\n"
-           "        static_assert(std::is_standard_layout_v<Derived>, "
-           "\" view must stay standard layout \");\n"
-           "        static_assert(!std::is_polymorphic_v<Derived>,    "
-           "\" view must not be virtual \");\n"
-           "    }\n"
-           "};\n";
+        << "template <class Derived>\n" "struct View : Node {\n" "    View()                       = delete;\n" "    View(const View&)            = delete;\n" "    View& operator=(const View&) = delete;\n" "    ~View()                      = delete;\n" "    static Derived& from(Node& n) noexcept { check(); " "return static_cast<Derived&>(n); }\n" "    static const Derived& from(const Node& n) noexcept { check(); " "return static_cast<const Derived&>(n); }\n" "    static Derived *from(Node *n) noexcept { check(); " "return static_cast<Derived*>(n); }\n" "    Node&       raw()       noexcept { return *this; }\n" "    const Node& raw() const noexcept { return *this; }\n" "private:\n" "    static constexpr void check() {\n" "        static_assert(sizeof(Derived) == sizeof(Node),   " "\" view must not add data members \");\n" "        static_assert(alignof(Derived) == alignof(Node), " "\" view must not change alignment \");\n" "        static_assert(std::is_standard_layout_v<Derived>, " "\" view must stay standard layout \");\n" "        static_assert(!std::is_polymorphic_v<Derived>,    " "\" view must not be virtual \");\n" "    }\n" "};\n";
 
     header_file
-        << "template <class D>\n"
-           "D& as(Node& n) noexcept { return D::from(n); }\n"
-           "template <class D>\n"
-           "const D& as(const Node& n) noexcept { return D::from(n); }\n";
+        << "template <class D>\n" "D& as(Node& n) noexcept { return D::from(n); }\n" "template <class D>\n" "const D& as(const Node& n) noexcept { return D::from(n); }\n";
 
     header_file << "\nstruct TokenNode : View<TokenNode> {\n};";
 
@@ -511,8 +422,7 @@ private:
       if (def.from == start || def.real_size() == 0) {
         continue;
       }
-      header_file << "\nstruct " << def.name << "_" << def.alternate_name
-                  << "Node;\n";
+      header_file << "\nstruct " << def.name << "_" << def.alternate_name << "Node;\n";
       if (!multi_set.contains(def.from)) {
         multi_set.insert(def.from);
       } else {
@@ -550,8 +460,7 @@ private:
         }
       }
       header_file << "\n};\n\n";
-      header_file << "\nstruct " << def.name << "Node : View<" << def.name
-                  << "Node> {\n";
+      header_file << "\nstruct " << def.name << "Node : View<" << def.name << "Node> {\n";
       if (def.has_alternates) {
         header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
         header_file << "    " << def.name << "Kind kind() const noexcept;\n\n";
@@ -559,41 +468,24 @@ private:
         for (const GrammarDefinition &o : grammar_definitions) {
           if (o.from == def.from && o.real_size() > 0) {
             header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
-            header_file << "    const " << def.name << "_" << o.alternate_name
-                        << "Node &" << o.alternate_name
-                        << "() const noexcept;\n";
+            header_file << "    const " << def.name << "_" << o.alternate_name << "Node &"
+                        << o.alternate_name << "() const noexcept;\n";
             header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
-            header_file << "    " << def.name << "_" << o.alternate_name
-                        << "Node &" << o.alternate_name << "() noexcept;\n";
+            header_file << "    " << def.name << "_" << o.alternate_name << "Node &"
+                        << o.alternate_name << "() noexcept;\n";
             allowed_types += ", " + def.name + "_" + o.alternate_name + "Node";
           }
         }
 
-        header_file << "    template<class T>\n"
-                       "    [[gnu::pure]] [[clang::always_inline]]\n"
-                       "    const T* try_as() const noexcept {\n"
-                       "        static_assert(is_child_type<T"
-                    << allowed_types
-                    << ">);"
-                       "        if (alt_idx != T::KIND) {\n"
-                       "            return nullptr;\n"
-                       "        }\n"
-                       "        return static_cast<const T*>(static_cast<const "
-                       "Node *>(this));\n"
-                       "    }\n";
+        header_file
+            << "    template<class T>\n" "    [[gnu::pure]] [[clang::always_inline]]\n" "    const T* try_as() const noexcept {\n" "        static_assert(is_child_type<T"
+            << allowed_types
+            << ">);" "        if (alt_idx != T::KIND) {\n" "            return nullptr;\n" "        }\n" "        return static_cast<const T*>(static_cast<const " "Node *>(this));\n" "    }\n";
 
-        header_file << "    template<class T>\n"
-                       "    [[gnu::pure]] [[clang::always_inline]]\n"
-                       "    T* try_as() noexcept {\n"
-                       "        static_assert(is_child_type<T"
-                    << allowed_types
-                    << ">);"
-                       "        if (alt_idx != T::KIND) {\n"
-                       "            return nullptr;\n"
-                       "        }\n"
-                       "        return static_cast<T*>(static_cast<"
-                       "Node *>(this));\n"
-                       "    }\n";
+        header_file
+            << "    template<class T>\n" "    [[gnu::pure]] [[clang::always_inline]]\n" "    T* try_as() noexcept {\n" "        static_assert(is_child_type<T"
+            << allowed_types
+            << ">);" "        if (alt_idx != T::KIND) {\n" "            return nullptr;\n" "        }\n" "        return static_cast<T*>(static_cast<" "Node *>(this));\n" "    }\n";
       } else {
         for (size_t i = 0; i < def.names.size(); i++) {
           if (def.names[i]) {
@@ -608,8 +500,7 @@ private:
               }
             }
             header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
-            header_file << "    const " << target << " &" << name
-                        << "() const noexcept;\n";
+            header_file << "    const " << target << " &" << name << "() const noexcept;\n";
             header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
             header_file << "    " << target << " &" << name << "() noexcept;\n";
           }
@@ -625,16 +516,14 @@ private:
       if (!def.has_alternates) {
         continue;
       }
-      header_file << "\nstruct " << def.name << "_" << def.alternate_name
-                  << "Node : View<" << def.name << "_" << def.alternate_name
-                  << "Node> {\n";
+      header_file << "\nstruct " << def.name << "_" << def.alternate_name << "Node : View<"
+                  << def.name << "_" << def.alternate_name << "Node> {\n";
       std::string up = def.alternate_name;
       for (size_t j = 0; j < up.length(); ++j) {
         up[j] = std::toupper(def.alternate_name[j]);
       }
       header_file << "\nstatic constexpr uint8_t KIND = "
-                  << "static_cast<uint8_t>(" << def.name << "Kind::" << up
-                  << ");\n";
+                  << "static_cast<uint8_t>(" << def.name << "Kind::" << up << ");\n";
       for (size_t i = 0; i < def.names.size(); i++) {
         if (def.names[i]) {
           const std::string &name = def.names[i].value();
@@ -648,8 +537,7 @@ private:
             }
           }
           header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
-          header_file << "    const " << target << " &" << name
-                      << "() const noexcept;\n";
+          header_file << "    const " << target << " &" << name << "() const noexcept;\n";
           header_file << "    [[gnu::pure]] [[clang::always_inline]]\n";
           header_file << "    " << target << " &" << name << "() noexcept;\n";
         }
@@ -670,8 +558,7 @@ private:
       if (def.has_alternates) {
         header_file << "inline " << def.name << "Kind " << def.name
                     << "Node::kind() const noexcept {\n";
-        header_file << "    return static_cast<" << def.name
-                    << "Kind>(alt_idx);\n";
+        header_file << "    return static_cast<" << def.name << "Kind>(alt_idx);\n";
         header_file << "}\n\n";
         for (const GrammarDefinition &o : grammar_definitions) {
           if (o.from == def.from && o.real_size() > 0) {
@@ -679,26 +566,22 @@ private:
             for (size_t i = 0; i < up.length() && o.real_size() > 0; ++i) {
               up[i] = std::toupper(o.alternate_name[i]);
             }
-            header_file << "inline const " << o.name << "_" << o.alternate_name
-                        << "Node &" << def.name << "Node::" << o.alternate_name
-                        << "() const noexcept {\n";
+            header_file << "inline const " << o.name << "_" << o.alternate_name << "Node &"
+                        << def.name << "Node::" << o.alternate_name << "() const noexcept {\n";
             header_file << "#ifdef CHECK_NODE_KIND\n";
-            header_file << "    if (kind() != " << o.name << "Kind::" << up
-                        << ") [[unlikely]] {\n";
-            header_file << "throw std::runtime_error(\"kind() != " << o.name
-                        << "Kind::" << up << "\");\n}\n";
+            header_file << "    if (kind() != " << o.name << "Kind::" << up << ") [[unlikely]] {\n";
+            header_file << "throw std::runtime_error(\"kind() != " << o.name << "Kind::" << up
+                        << "\");\n}\n";
             header_file << "#endif\n";
             header_file << "    return as<" << o.name << "_" << o.alternate_name
                         << "Node>(*this);\n";
             header_file << "}\n\n";
-            header_file << "inline " << o.name << "_" << o.alternate_name
-                        << "Node &" << def.name << "Node::" << o.alternate_name
-                        << "() noexcept {\n";
+            header_file << "inline " << o.name << "_" << o.alternate_name << "Node &" << def.name
+                        << "Node::" << o.alternate_name << "() noexcept {\n";
             header_file << "#ifdef CHECK_NODE_KIND\n";
-            header_file << "    if (kind() != " << o.name << "Kind::" << up
-                        << ") [[unlikely]] {\n";
-            header_file << "throw std::runtime_error(\"kind() != " << o.name
-                        << "Kind::" << up << "\");\n}\n";
+            header_file << "    if (kind() != " << o.name << "Kind::" << up << ") [[unlikely]] {\n";
+            header_file << "throw std::runtime_error(\"kind() != " << o.name << "Kind::" << up
+                        << "\");\n}\n";
             header_file << "#endif\n";
             header_file << "    return as<" << o.name << "_" << o.alternate_name
                         << "Node>(*this);\n";
@@ -721,9 +604,8 @@ private:
                   }
                 }
               }
-              header_file << "inline const " << target << " &" << def.name
-                          << "_" << o.alternate_name << "Node::" << name
-                          << "() const noexcept {\n";
+              header_file << "inline const " << target << " &" << def.name << "_"
+                          << o.alternate_name << "Node::" << name << "() const noexcept {\n";
               header_file << "    const " << o.name << "_" << o.alternate_name
                           << "Node *i = this-1;\n";
               for (size_t j = 0; j + 1 + i < o.g.size(); j++) {
@@ -732,16 +614,13 @@ private:
               header_file << "    return *static_cast<const " << target
                           << " *>(static_cast<const Node *>(i));";
               header_file << "\n}\n\n";
-              header_file << "inline " << target << " &" << def.name << "_"
-                          << o.alternate_name << "Node::" << name
-                          << "() noexcept {\n";
-              header_file << "    " << o.name << "_" << o.alternate_name
-                          << "Node *i = this-1;\n";
+              header_file << "inline " << target << " &" << def.name << "_" << o.alternate_name
+                          << "Node::" << name << "() noexcept {\n";
+              header_file << "    " << o.name << "_" << o.alternate_name << "Node *i = this-1;\n";
               for (size_t j = 0; j + 1 + i < o.g.size(); j++) {
                 header_file << "    i -= i->subtree_size;\n";
               }
-              header_file << "    return *static_cast<" << target
-                          << " *>(static_cast<Node *>(i));";
+              header_file << "    return *static_cast<" << target << " *>(static_cast<Node *>(i));";
               header_file << "\n}\n\n";
             }
           }
@@ -759,8 +638,8 @@ private:
                 }
               }
             }
-            header_file << "inline const " << target << " &" << def.name
-                        << "Node::" << name << "() const noexcept {\n";
+            header_file << "inline const " << target << " &" << def.name << "Node::" << name
+                        << "() const noexcept {\n";
             header_file << "    const " << def.name << "Node *i = this-1;\n";
             for (size_t j = 0; j + 1 + i < def.g.size(); j++) {
               header_file << "    i -= i->subtree_size;\n";
@@ -768,14 +647,13 @@ private:
             header_file << "    return *static_cast<const " << target
                         << " *>(static_cast<const Node *>(i));";
             header_file << "\n}\n\n";
-            header_file << "inline " << target << " &" << def.name
-                        << "Node::" << name << "() noexcept {\n";
+            header_file << "inline " << target << " &" << def.name << "Node::" << name
+                        << "() noexcept {\n";
             header_file << "    " << def.name << "Node *i = this-1;\n";
             for (size_t j = 0; j + 1 + i < def.g.size(); j++) {
               header_file << "    i -= i->subtree_size;\n";
             }
-            header_file << "    return *static_cast<" << target
-                        << " *>(static_cast<Node *>(i));";
+            header_file << "    return *static_cast<" << target << " *>(static_cast<Node *>(i));";
             header_file << "\n}\n\n";
           }
         }
@@ -800,12 +678,11 @@ private:
     std::string err;
     std::string triple_str = llvm::sys::getDefaultTargetTriple();
     llvm::Triple triple(triple_str);
-    auto *target = llvm::TargetRegistry::lookupTarget(triple, err);
+    auto* target = llvm::TargetRegistry::lookupTarget(triple, err);
     if (!target) {
       std::cerr << err << std::endl;
     }
-    llvm::TargetMachine *tm =
-        target->createTargetMachine(triple, "generic", "", {}, std::nullopt);
+    llvm::TargetMachine* tm = target->createTargetMachine(triple, "generic", "", {}, std::nullopt);
     mod->setDataLayout(tm->createDataLayout());
     mod->setTargetTriple(triple);
 
@@ -827,8 +704,8 @@ private:
     // ui8 alt_idx
     // ui8 children_count;
     // }
-    std::vector<llvm::Type *> node_body = {
-        size_type, size_type, ptr_type, i32_type, i8_type, i8_type, i8_type};
+    std::vector<llvm::Type*> node_body
+        = {size_type, size_type, ptr_type, i32_type, i8_type, i8_type, i8_type};
     node_type = llvm::StructType::create(*context, "Node");
     node_type->setBody(node_body);
 
@@ -837,20 +714,17 @@ private:
     // size len;
     // size cap;
     // }
-    std::vector<llvm::Type *> storage_body = {ptr_type, size_type, size_type};
+    std::vector<llvm::Type*> storage_body = {ptr_type, size_type, size_type};
     storage_type = llvm::StructType::create(*context, "Stack");
     storage_type->setBody(storage_body);
 
-    std::vector<llvm::Type *> param_types = {ptr_type, ptr_type,
-                                             size_type}; // input tokens (i8*)
-    llvm::FunctionType *func_type =
-        llvm::FunctionType::get(void_type, param_types, false);
+    std::vector<llvm::Type*> param_types = {ptr_type, ptr_type, size_type}; // input tokens (i8*)
+    llvm::FunctionType* func_type = llvm::FunctionType::get(void_type, param_types, false);
 
-    function = llvm::Function::Create(
-        func_type, llvm::Function::ExternalLinkage, "parse", mod.get());
+    function
+        = llvm::Function::Create(func_type, llvm::Function::ExternalLinkage, "parse", mod.get());
 
-    llvm::BasicBlock *entry =
-        llvm::BasicBlock::Create(*context, "entry", function);
+    llvm::BasicBlock* entry = llvm::BasicBlock::Create(*context, "entry", function);
 
     for (size_t i = 0; i < states.size(); ++i) {
       const DFAState &state = states[i];
@@ -870,8 +744,7 @@ private:
 
     reserve_storage(builder, i32_type, stack_alloca, 100);
     reserve_storage(builder, node_type, fn_param_out, 1000);
-    push_storage(builder, i32_type, stack_alloca,
-                 llvm::ConstantInt::get(i32_type, 0));
+    push_storage(builder, i32_type, stack_alloca, llvm::ConstantInt::get(i32_type, 0));
 
     builder.CreateBr(states_data[0].start_bb);
 
@@ -904,8 +777,7 @@ private:
     FPM.addPass(llvm::SCCPPass());
     FPM.addPass(llvm::GVNPass());
 
-    llvm::ModulePassManager MPM =
-        PB.buildPerModuleDefaultPipeline(llvm::OptimizationLevel::O3);
+    llvm::ModulePassManager MPM = PB.buildPerModuleDefaultPipeline(llvm::OptimizationLevel::O3);
     MPM.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(FPM)));
 
     MPM.run(*mod, MAM);
@@ -921,61 +793,56 @@ private:
     mod->print(dest, nullptr);
   }
 
-  void setup_state(size_t idx, const DFAState & /* unused */,
-                   llvm::IRBuilder<> &builder) {
+  void setup_state(size_t idx, const DFAState & /* unused */, llvm::IRBuilder<> &builder) {
 
     StateIRData data;
 
-    data.start_bb = llvm::BasicBlock::Create(
-        *context, "state_start_" + std::to_string(idx), function);
+    data.start_bb
+        = llvm::BasicBlock::Create(*context, "state_start_" + std::to_string(idx), function);
 
     builder.SetInsertPoint(data.start_bb);
 
     states_data.push_back(data);
   }
 
-  llvm::BasicBlock *get_reduce_bb(llvm::IRBuilder<> &builder,
-                                  const LRItem &item, size_t rule_idx) {
+  llvm::BasicBlock* get_reduce_bb(llvm::IRBuilder<> &builder, const LRItem &item, size_t rule_idx) {
     if (reduce_bb_map.contains(rule_idx)) {
       return reduce_bb_map[rule_idx];
     }
-    llvm::BasicBlock *case_bb = llvm::BasicBlock::Create(
-        *context,
-        "case_reduce_" +
-            item.to_label(([this](uint8_t id) { return this->map_id(id); })),
+    llvm::BasicBlock* case_bb = llvm::BasicBlock::Create(
+        *context, "case_reduce_" + item.to_label(([this](uint8_t id) { return this->map_id(id); })),
         function);
 
     auto saved = builder.saveIP();
 
-    llvm::BasicBlock *error_handler =
-        llvm::BasicBlock::Create(*context, "error", function);
+    llvm::BasicBlock* error_handler = llvm::BasicBlock::Create(*context, "error", function);
     {
       builder.SetInsertPoint(error_handler);
 
       builder.CreateUnreachable();
 
-      //       llvm::FunctionCallee throw_fn =
-      //           mod->getOrInsertFunction("parser_throw", void_type, i8_type,
-      //           size_type,
-      //                                    i8_type, ptr_type, size_type);
+      // llvm::FunctionCallee throw_fn =
+      //     mod->getOrInsertFunction("parser_throw", void_type, i8_type,
+      //     size_type,
+      //                              i8_type, ptr_type, size_type);
       //
-      //       llvm::Value *i = builder.CreateLoad(size_type, i_alloca);
+      // llvm::Value *i = builder.CreateLoad(size_type, i_alloca);
       //
-      //       llvm::Value *kind_ptr = builder.CreateInBoundsGEP(i8_type,
-      //       fn_param_tokens, i); llvm::Value *kind =
-      //       builder.CreateLoad(i8_type, kind_ptr);
+      // llvm::Value *kind_ptr = builder.CreateInBoundsGEP(i8_type,
+      // fn_param_tokens, i); llvm::Value *kind =
+      // builder.CreateLoad(i8_type, kind_ptr);
       //
-      //       builder.CreateCall(
-      //           throw_fn, {llvm::ConstantInt::get(
-      //                          i8_type,
-      //                          static_cast<uint8_t>(ParserErrorKind::OTHER)),
-      //                      i, kind, llvm::ConstantPointerNull::get(ptr_type),
-      //                      llvm::ConstantInt::get(size_type, 0)});
+      // builder.CreateCall(
+      //     throw_fn, {llvm::ConstantInt::get(
+      //                    i8_type,
+      //                    static_cast<uint8_t>(ParserErrorKind::OTHER)),
+      //                i, kind, llvm::ConstantPointerNull::get(ptr_type),
+      //                llvm::ConstantInt::get(size_type, 0)});
       //
-      //       free_storage(builder, stack_alloca);
-      //       free_storage(builder, nodes_alloca);
+      // free_storage(builder, stack_alloca);
+      // free_storage(builder, nodes_alloca);
       //
-      //       builder.CreateRet(llvm::Constant::getNullValue(storage_type));
+      // builder.CreateRet(llvm::Constant::getNullValue(storage_type));
     }
 
     builder.SetInsertPoint(case_bb);
@@ -983,7 +850,7 @@ private:
     pop_storage(builder, stack_alloca, rules[rule_idx].pop_count);
     // push new state;
 
-    llvm::Value *top = peek_storage(builder, i32_type, stack_alloca);
+    llvm::Value* top = peek_storage(builder, i32_type, stack_alloca);
 
     int goto_cases = 0;
 
@@ -993,28 +860,22 @@ private:
       }
     }
 
-    llvm::Value *i = builder.CreateLoad(size_type, i_alloca);
+    llvm::Value* i = builder.CreateLoad(size_type, i_alloca);
 
-    llvm::Value *kind_ptr =
-        builder.CreateInBoundsGEP(i8_type, fn_param_tokens, i);
+    llvm::Value* kind_ptr = builder.CreateInBoundsGEP(i8_type, fn_param_tokens, i);
     {
-      llvm::Value *len = builder.CreateLoad(
-          size_type, builder.CreateStructGEP(storage_type, fn_param_out, 1),
-          "nodes.len");
-      llvm::Value *idx =
-          builder.CreateSub(len, llvm::ConstantInt::get(size_type, 1));
-      llvm::Value *sp = builder.CreateLoad(
-          ptr_type, builder.CreateStructGEP(storage_type, fn_param_out, 0));
+      llvm::Value* len = builder.CreateLoad(
+          size_type, builder.CreateStructGEP(storage_type, fn_param_out, 1), "nodes.len");
+      llvm::Value* idx = builder.CreateSub(len, llvm::ConstantInt::get(size_type, 1));
+      llvm::Value* sp
+          = builder.CreateLoad(ptr_type, builder.CreateStructGEP(storage_type, fn_param_out, 0));
       for (size_t i = 0; i < rules[rule_idx].pop_count; ++i) {
-        llvm::Value *child =
-            builder.CreateInBoundsGEP(node_type, sp, idx, "nodes.idx");
-        llvm::Value *subtree_size = builder.CreateLoad(
-            i32_type,
-            builder.CreateStructGEP(node_type, child, 5, "peek.subtree.ptr"));
-        idx = builder.CreateSub(
-            idx, builder.CreateZExt(subtree_size, size_type, "extend_subtree"));
+        llvm::Value* child = builder.CreateInBoundsGEP(node_type, sp, idx, "nodes.idx");
+        llvm::Value* subtree_size = builder.CreateLoad(
+            i32_type, builder.CreateStructGEP(node_type, child, 5, "peek.subtree.ptr"));
+        idx = builder.CreateSub(idx, builder.CreateZExt(subtree_size, size_type, "extend_subtree"));
       }
-      llvm::Value *parent = llvm::UndefValue::get(node_type);
+      llvm::Value* parent = llvm::UndefValue::get(node_type);
 
       parent = builder.CreateInsertValue(
           parent,
@@ -1026,16 +887,13 @@ private:
                         builder.CreateInBoundsGEP(
                             node_type,
                             builder.CreateLoad(ptr_type,
-                                               builder.CreateStructGEP(
-                                                   storage_type, fn_param_out,
-                                                   0, "get_out_ptr")),
-                            builder.CreateAdd(
-                                idx, llvm::ConstantInt::get(size_type, 1))),
+                                               builder.CreateStructGEP(storage_type, fn_param_out,
+                                                                       0, "get_out_ptr")),
+                            builder.CreateAdd(idx, llvm::ConstantInt::get(size_type, 1))),
                         0, "nodes[idx].start_token")))
-              : (builder.CreateSub(
-                    builder.CreatePtrToInt(kind_ptr, size_type),
-                    builder.CreatePtrToInt(fn_param_tokens, size_type),
-                    "kind_ptrdiff")),
+              : (builder.CreateSub(builder.CreatePtrToInt(kind_ptr, size_type),
+                                   builder.CreatePtrToInt(fn_param_tokens, size_type),
+                                   "kind_ptrdiff")),
           0, "node.start_token");
       parent = builder.CreateInsertValue(
           parent,
@@ -1047,25 +905,20 @@ private:
                         builder.CreateInBoundsGEP(
                             node_type,
                             builder.CreateLoad(
-                                ptr_type, builder.CreateStructGEP(
-                                              storage_type, fn_param_out, 0)),
-                            builder.CreateSub(
-                                len, llvm::ConstantInt::get(size_type, 1))),
+                                ptr_type, builder.CreateStructGEP(storage_type, fn_param_out, 0)),
+                            builder.CreateSub(len, llvm::ConstantInt::get(size_type, 1))),
                         1, "nodes[len-1].end_token")))
-              : (builder.CreateSub(
-                    builder.CreatePtrToInt(kind_ptr, size_type),
-                    builder.CreatePtrToInt(fn_param_tokens, size_type),
-                    "kind_ptrdiff")),
+              : (builder.CreateSub(builder.CreatePtrToInt(kind_ptr, size_type),
+                                   builder.CreatePtrToInt(fn_param_tokens, size_type),
+                                   "kind_ptrdiff")),
           1, "node.end_token");
+      parent = builder.CreateInsertValue(parent, llvm::Constant::getNullValue(ptr_type), 2,
+                                         "node.user_data");
+      parent = builder.CreateInsertValue(parent,
+                                         builder.CreateTrunc(builder.CreateSub(len, idx), i32_type),
+                                         3, "node.subtree_size");
       parent = builder.CreateInsertValue(
-          parent, llvm::Constant::getNullValue(ptr_type), 2, "node.user_data");
-      parent = builder.CreateInsertValue(
-          parent, builder.CreateTrunc(builder.CreateSub(len, idx), i32_type), 3,
-          "node.subtree_size");
-      parent = builder.CreateInsertValue(
-          parent,
-          llvm::ConstantInt::get(
-              i8_type, nonterminal_id_map[rules[rule_idx].from] + 128),
+          parent, llvm::ConstantInt::get(i8_type, nonterminal_id_map[rules[rule_idx].from] + 128),
           4, "node.kind");
       uint8_t alt_idx = 0;
       const GrammarDefinition &target_def = grammar_definitions[rule_idx];
@@ -1077,37 +930,33 @@ private:
           ++alt_idx;
         }
       }
-      parent = builder.CreateInsertValue(
-          parent, llvm::ConstantInt::get(i8_type, alt_idx), 5, "node.alt_idx");
-      parent = builder.CreateInsertValue(
-          parent, llvm::ConstantInt::get(i8_type, rules[rule_idx].pop_count), 6,
-          "node.children_count");
+      parent = builder.CreateInsertValue(parent, llvm::ConstantInt::get(i8_type, alt_idx), 5,
+                                         "node.alt_idx");
+      parent = builder.CreateInsertValue(parent,
+                                         llvm::ConstantInt::get(i8_type, rules[rule_idx].pop_count),
+                                         6, "node.children_count");
 
       push_storage(builder, node_type, fn_param_out, parent);
     }
 
-    llvm::SwitchInst *goto_sw =
-        builder.CreateSwitch(top, error_handler, goto_cases);
+    llvm::SwitchInst* goto_sw = builder.CreateSwitch(top, error_handler, goto_cases);
 
-    for (size_t goto_state_idx = 0; goto_state_idx < GOTO_table.size();
-         ++goto_state_idx) {
+    for (size_t goto_state_idx = 0; goto_state_idx < GOTO_table.size(); ++goto_state_idx) {
       const std::vector<int> &g = GOTO_table[goto_state_idx];
       int dest = g[nonterminal_id_map[rules[rule_idx].from]];
 
       if (dest != -1) {
-        llvm::BasicBlock *goto_case_bb = llvm::BasicBlock::Create(
-            *context, "goto_case_" + std::to_string(dest), function);
+        llvm::BasicBlock* goto_case_bb
+            = llvm::BasicBlock::Create(*context, "goto_case_" + std::to_string(dest), function);
 
         builder.SetInsertPoint(goto_case_bb);
 
-        push_storage(builder, i32_type, stack_alloca,
-                     llvm::ConstantInt::get(i32_type, dest));
+        push_storage(builder, i32_type, stack_alloca, llvm::ConstantInt::get(i32_type, dest));
 
         builder.CreateBr(states_data[dest].start_bb);
 
-        goto_sw->addCase(
-            llvm::ConstantInt::get(i32_type, goto_state_idx, false, true),
-            goto_case_bb);
+        goto_sw->addCase(llvm::ConstantInt::get(i32_type, goto_state_idx, false, true),
+                         goto_case_bb);
       }
     }
 
@@ -1116,20 +965,18 @@ private:
     return reduce_bb_map[rule_idx] = case_bb;
   }
 
-  void emit_state(size_t idx, const DFAState &state,
-                  llvm::IRBuilder<> &builder) {
+  void emit_state(size_t idx, const DFAState &state, llvm::IRBuilder<> &builder) {
 
     builder.SetInsertPoint(states_data[idx].start_bb);
 
-    llvm::Value *i = builder.CreateLoad(size_type, i_alloca);
+    llvm::Value* i = builder.CreateLoad(size_type, i_alloca);
 
-    llvm::Value *kind_ptr =
-        builder.CreateInBoundsGEP(i8_type, fn_param_tokens, i);
-    llvm::Value *kind = builder.CreateLoad(i8_type, kind_ptr);
+    llvm::Value* kind_ptr = builder.CreateInBoundsGEP(i8_type, fn_param_tokens, i);
+    llvm::Value* kind = builder.CreateLoad(i8_type, kind_ptr);
 
     int num_cases = 0;
 
-    for (auto const &[k, v] : state.transitions) {
+    for (const auto &[k, v] : state.transitions) {
       if (!k.is_terminal) {
         continue;
       }
@@ -1150,109 +997,92 @@ private:
       num_cases += item.lookaheads.size();
     }
 
-    llvm::BasicBlock *error_handler =
-        llvm::BasicBlock::Create(*context, "error", function);
+    llvm::BasicBlock* error_handler = llvm::BasicBlock::Create(*context, "error", function);
     {
 
       builder.SetInsertPoint(error_handler);
 
       std::vector<uint8_t> expected(state.transitions.size());
       int idx = 0;
-      for (auto const &[k, v] : state.transitions) {
+      for (const auto &[k, v] : state.transitions) {
         if (k.is_epsilon) {
           continue;
         }
-        expected[idx++] =
-            k.is_terminal ? k.token_kind : nonterminal_id_map[k.value];
+        expected[idx++] = k.is_terminal ? k.token_kind : nonterminal_id_map[k.value];
       }
 
-      llvm::Constant *init = llvm::ConstantDataArray::get(*context, expected);
+      llvm::Constant* init = llvm::ConstantDataArray::get(*context, expected);
 
-      auto *set_global = new llvm::GlobalVariable(
-          *mod, init->getType(),
-          /*isConstant=*/true, llvm::GlobalValue::PrivateLinkage, init,
-          "expected_" + std::to_string(idx));
+      auto* set_global
+          = new llvm::GlobalVariable(*mod, init->getType(),
+                                     /*isConstant=*/true, llvm::GlobalValue::PrivateLinkage, init,
+                                     "expected_" + std::to_string(idx));
 
-      llvm::FunctionCallee throw_fn =
-          mod->getOrInsertFunction("parser_throw", void_type, i8_type,
-                                   size_type, i8_type, ptr_type, size_type);
+      llvm::FunctionCallee throw_fn = mod->getOrInsertFunction(
+          "parser_throw", void_type, i8_type, size_type, i8_type, ptr_type, size_type);
 
-      llvm::Value *i = builder.CreateLoad(size_type, i_alloca);
+      llvm::Value* i = builder.CreateLoad(size_type, i_alloca);
 
-      llvm::Value *kind_ptr =
-          builder.CreateInBoundsGEP(i8_type, fn_param_tokens, i);
-      llvm::Value *kind = builder.CreateLoad(i8_type, kind_ptr);
+      llvm::Value* kind_ptr = builder.CreateInBoundsGEP(i8_type, fn_param_tokens, i);
+      llvm::Value* kind = builder.CreateLoad(i8_type, kind_ptr);
 
       builder.CreateCall(
           throw_fn,
-          {llvm::ConstantInt::get(
-               i8_type, static_cast<uint8_t>(ParserErrorKind::UNEXPECTED)),
-           i, kind, set_global,
-           llvm::ConstantInt::get(size_type, state.transitions.size())});
+          {llvm::ConstantInt::get(i8_type, static_cast<uint8_t>(ParserErrorKind::UNEXPECTED)), i,
+           kind, set_global, llvm::ConstantInt::get(size_type, state.transitions.size())});
 
       free_storage(builder, stack_alloca);
       free_storage(builder, fn_param_out);
-      builder.CreateStore(llvm::Constant::getNullValue(storage_type),
-                          fn_param_out);
+      builder.CreateStore(llvm::Constant::getNullValue(storage_type), fn_param_out);
       builder.CreateRetVoid();
     }
 
     builder.SetInsertPoint(states_data[idx].start_bb);
 
-    llvm::SwitchInst *sw = builder.CreateSwitch(kind, error_handler, num_cases);
+    llvm::SwitchInst* sw = builder.CreateSwitch(kind, error_handler, num_cases);
 
-    for (auto const &[k, v] : state.transitions) {
+    for (const auto &[k, v] : state.transitions) {
       if (!k.is_terminal) {
         continue;
       }
-      llvm::BasicBlock *case_bb = llvm::BasicBlock::Create(
-          *context, "case_shift_" + k.to_string([this](uint8_t id) {
-            return this->map_id(id);
-          }) + "_to_" + std::to_string(v),
-          function);
+      llvm::BasicBlock* case_bb
+          = llvm::BasicBlock::Create(*context, "case_shift_" + k.to_string([this](uint8_t id) {
+              return this->map_id(id);
+            }) + "_to_" + std::to_string(v),
+                                     function);
 
       builder.SetInsertPoint(case_bb);
-      push_storage(builder, i32_type, stack_alloca,
-                   llvm::ConstantInt::get(i32_type, v, false));
-      llvm::Value *increment =
-          builder.CreateAdd(i, llvm::ConstantInt::get(size_type, 1));
+      push_storage(builder, i32_type, stack_alloca, llvm::ConstantInt::get(i32_type, v, false));
+      llvm::Value* increment = builder.CreateAdd(i, llvm::ConstantInt::get(size_type, 1));
       builder.CreateStore(increment, i_alloca);
 
-      llvm::Value *node = llvm::UndefValue::get(node_type);
+      llvm::Value* node = llvm::UndefValue::get(node_type);
 
       node = builder.CreateInsertValue(
           node,
           (builder.CreateSub(builder.CreatePtrToInt(kind_ptr, size_type),
-                             builder.CreatePtrToInt(fn_param_tokens, size_type),
-                             "kind_ptrdiff")),
+                             builder.CreatePtrToInt(fn_param_tokens, size_type), "kind_ptrdiff")),
           0, "node.insert.start_token");
-      node = builder.CreateInsertValue(node, increment, 1,
-                                       "node.insert.end_token");
-      node = builder.CreateInsertValue(node,
-                                       llvm::Constant::getNullValue(ptr_type),
-                                       2, "node.insert.user_data");
-      node =
-          builder.CreateInsertValue(node, llvm::ConstantInt::get(i32_type, 1),
-                                    3, "node.insert.subtree_size");
-      node = builder.CreateInsertValue(
-          node, llvm::ConstantInt::get(i8_type, k.token_kind), 4,
-          "node.insert.kind");
-      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i8_type, 0),
-                                       5, "node.insert.alt_idx");
-      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i8_type, 0),
-                                       6, "node.insert.children_count");
+      node = builder.CreateInsertValue(node, increment, 1, "node.insert.end_token");
+      node = builder.CreateInsertValue(node, llvm::Constant::getNullValue(ptr_type), 2,
+                                       "node.insert.user_data");
+      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i32_type, 1), 3,
+                                       "node.insert.subtree_size");
+      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i8_type, k.token_kind), 4,
+                                       "node.insert.kind");
+      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i8_type, 0), 5,
+                                       "node.insert.alt_idx");
+      node = builder.CreateInsertValue(node, llvm::ConstantInt::get(i8_type, 0), 6,
+                                       "node.insert.children_count");
       push_storage(builder, node_type, fn_param_out, node);
       builder.CreateBr(states_data[v].start_bb);
-      sw->addCase(llvm::ConstantInt::get(i8_type, k.token_kind, false, true),
-                  case_bb);
+      sw->addCase(llvm::ConstantInt::get(i8_type, k.token_kind, false, true), case_bb);
     }
 
     std::vector<LRItem> reduce_cases;
     reduce_cases.reserve(state.kernel.size() + state.closures.size());
-    reduce_cases.insert(reduce_cases.end(), state.kernel.begin(),
-                        state.kernel.end());
-    reduce_cases.insert(reduce_cases.end(), state.closures.begin(),
-                        state.closures.end());
+    reduce_cases.insert(reduce_cases.end(), state.kernel.begin(), state.kernel.end());
+    reduce_cases.insert(reduce_cases.end(), state.closures.begin(), state.closures.end());
 
     std::map<uint8_t, size_t> reduce_by_token;
 
@@ -1263,15 +1093,12 @@ private:
       if (item.from == start) {
         if (!reduce_by_token.contains(TOKEN_KIND_EOF)) {
           reduce_by_token[TOKEN_KIND_EOF] = SIZE_MAX;
-          llvm::BasicBlock *case_bb =
-              llvm::BasicBlock::Create(*context, "case_accept", function);
+          llvm::BasicBlock* case_bb = llvm::BasicBlock::Create(*context, "case_accept", function);
           builder.SetInsertPoint(case_bb);
 
           builder.CreateRetVoid();
 
-          sw->addCase(
-              llvm::ConstantInt::get(i8_type, TOKEN_KIND_EOF, false, true),
-              case_bb);
+          sw->addCase(llvm::ConstantInt::get(i8_type, TOKEN_KIND_EOF, false, true), case_bb);
         }
         continue;
       }
@@ -1280,11 +1107,9 @@ private:
         auto [it, inserted] = reduce_by_token.try_emplace(p.token_kind, rule);
         if (!inserted) {
           if (it->second != rule) {
-            throw std::runtime_error("reduce/reduce conflict in state " +
-                                     std::to_string(idx) + " " +
-                                     states[idx].to_string([this](uint8_t id) {
-                                       return this->map_id(id);
-                                     }));
+            throw std::runtime_error(
+                "reduce/reduce conflict in state " + std::to_string(idx) + " "
+                + states[idx].to_string([this](uint8_t id) { return this->map_id(id); }));
           }
           continue;
         }
@@ -1341,8 +1166,7 @@ private:
     if (i.eof() || i.get().is_epsilon || i.get().is_terminal) {
       return;
     }
-    std::vector<Production> follow_ups(i.prods.begin() + i.cursor + 1,
-                                       i.prods.end());
+    std::vector<Production> follow_ups(i.prods.begin() + i.cursor + 1, i.prods.end());
     std::set<Production> lookaheads = FIRST(follow_ups);
     if (lookaheads.contains(Production::epsilon())) {
       lookaheads.erase(Production::epsilon());
@@ -1493,18 +1317,16 @@ private:
         }
 
         for (LRItem k : S.kernel) {
-          auto it = std::find_if(
-              lalr1.kernel.begin(), lalr1.kernel.end(),
-              [&](const LRItem &item) { return item.lalr_equals(k); });
+          auto it = std::find_if(lalr1.kernel.begin(), lalr1.kernel.end(),
+                                 [&](const LRItem &item) { return item.lalr_equals(k); });
           LRItem i = *it;
           i.lookaheads.insert(k.lookaheads.begin(), k.lookaheads.end());
           lalr1.kernel.erase(it);
           lalr1.kernel.insert(i);
         }
         for (LRItem k : S.closures) {
-          auto it = std::find_if(
-              lalr1.closures.begin(), lalr1.closures.end(),
-              [&](const LRItem &item) { return item.lalr_equals(k); });
+          auto it = std::find_if(lalr1.closures.begin(), lalr1.closures.end(),
+                                 [&](const LRItem &item) { return item.lalr_equals(k); });
           LRItem i = *it;
           i.lookaheads.insert(k.lookaheads.begin(), k.lookaheads.end());
           lalr1.closures.erase(it);
@@ -1518,9 +1340,8 @@ private:
     std::vector<size_t> indices(LALR1_states.size());
     std::iota(indices.begin(), indices.end(), 0);
 
-    std::sort(indices.begin(), indices.end(), [&](size_t i, size_t j) {
-      return original_indices[i] < original_indices[j];
-    });
+    std::sort(indices.begin(), indices.end(),
+              [&](size_t i, size_t j) { return original_indices[i] < original_indices[j]; });
 
     std::vector<size_t> pre_to_final(LALR1_states.size());
     for (size_t i = 0; i < indices.size(); ++i) {
@@ -1540,7 +1361,7 @@ private:
     states = std::move(sorted_LALR1);
 
     for (DFAState &S : states) {
-      for (auto const &[p, i] : S.transitions) {
+      for (const auto &[p, i] : S.transitions) {
         S.transitions[p] = old_to_final[i];
       }
     }
@@ -1604,8 +1425,7 @@ public:
                 has_epsilon = true;
                 continue;
               }
-              std::set<Production> &s =
-                  first_table[{Production{false, false, def.from, 0}}];
+              std::set<Production> &s = first_table[{Production{false, false, def.from, 0}}];
               size_t last_size = s.size();
               s.insert(op);
               if (last_size != s.size()) {
@@ -1618,8 +1438,7 @@ public:
             }
           }
           if (natural_end) {
-            std::set<Production> &s =
-                first_table[{Production{false, false, def.from, 0}}];
+            std::set<Production> &s = first_table[{Production{false, false, def.from, 0}}];
             size_t last_size = s.size();
             s.insert(Production::epsilon());
             if (last_size != s.size()) {
@@ -1633,8 +1452,7 @@ public:
     states.push_back({});
     DFAState &state = states.back();
     for (const GrammarDefinition &def : find(start)) {
-      state.kernel.insert(
-          LRItem{def.from, def.g, {Production::terminal(TOKEN_KIND_EOF)}});
+      state.kernel.insert(LRItem{def.from, def.g, {Production::terminal(TOKEN_KIND_EOF)}});
     }
     closure(state.kernel, state.closures);
     bool found_something = true;
@@ -1668,15 +1486,12 @@ public:
     for (size_t i = 0; i < states.size(); ++i) {
       const DFAState &S = states[i];
       ofs << "I" << i << "(I" << i << "\\n"
-          << S.to_string([this](uint8_t id) { return this->map_id(id); }, true)
-          << ")" << std::endl;
-      for (auto const &[k, v] : S.transitions) {
+          << S.to_string([this](uint8_t id) { return this->map_id(id); }, true) << ")" << std::endl;
+      for (const auto &[k, v] : S.transitions) {
         ofs << "I" << i << "(I" << i << "\\n"
-            << S.to_string([this](uint8_t id) { return this->map_id(id); },
-                           true)
-            << ") -->|"
-            << k.to_string([this](uint8_t id) { return this->map_id(id); })
-            << "| I" << v << std::endl;
+            << S.to_string([this](uint8_t id) { return this->map_id(id); }, true) << ") -->|"
+            << k.to_string([this](uint8_t id) { return this->map_id(id); }) << "| I" << v
+            << std::endl;
       }
     }
 
@@ -1762,8 +1577,8 @@ public:
           continue;
         }
         if (!nonterminal_id_map.contains(p.value)) {
-          throw std::runtime_error("Undefined nonterminal '" + p.value +
-                                   "' used in rule for " + def.from);
+          throw std::runtime_error("Undefined nonterminal '" + p.value + "' used in rule for "
+                                   + def.from);
         }
       }
     }
@@ -1771,9 +1586,7 @@ public:
     file.close();
   }
 
-  uint8_t map_token(const std::string &token_name) {
-    return token_id_map[token_name];
-  }
+  uint8_t map_token(const std::string &token_name) { return token_id_map[token_name]; }
 
   std::string map_id(uint8_t token_id) { return id_token_map[token_id]; }
 
@@ -1782,7 +1595,7 @@ public:
 
     for (size_t i = 0; i < states.size(); ++i) {
       ACTION_table[i].resize(token_id_map.size() + 1);
-      for (auto const &[k, v] : states[i].transitions) {
+      for (const auto &[k, v] : states[i].transitions) {
         if (k.is_terminal) {
           ACTION_table[i][k.token_kind] = "s" + std::to_string(v);
         }
@@ -1794,30 +1607,24 @@ public:
             continue;
           }
           for (const Production &p : item.lookaheads) {
-            if (ACTION_table[i][p.token_kind] != "" &&
-                ACTION_table[i][p.token_kind] !=
-                    ("r" + std::to_string(find_rule(item)))) {
-              throw std::runtime_error("ACTION table conflic at (" +
-                                       std::to_string(i) + ", " +
-                                       std::to_string(p.token_kind) + ")");
+            if (ACTION_table[i][p.token_kind] != ""
+                && ACTION_table[i][p.token_kind] != ("r" + std::to_string(find_rule(item)))) {
+              throw std::runtime_error("ACTION table conflic at (" + std::to_string(i) + ", "
+                                       + std::to_string(p.token_kind) + ")");
             }
-            ACTION_table[i][p.token_kind] =
-                ("r" + std::to_string(find_rule(item)));
+            ACTION_table[i][p.token_kind] = ("r" + std::to_string(find_rule(item)));
           }
         }
       }
       for (const LRItem &item : states[i].closures) {
         if (item.eof()) {
           for (const Production &p : item.lookaheads) {
-            if (ACTION_table[i][p.token_kind] != "" &&
-                ACTION_table[i][p.token_kind] !=
-                    ("r" + std::to_string(find_rule(item)))) {
-              throw std::runtime_error("ACTION table conflic at (" +
-                                       std::to_string(i) + ", " +
-                                       std::to_string(p.token_kind) + ")");
+            if (ACTION_table[i][p.token_kind] != ""
+                && ACTION_table[i][p.token_kind] != ("r" + std::to_string(find_rule(item)))) {
+              throw std::runtime_error("ACTION table conflic at (" + std::to_string(i) + ", "
+                                       + std::to_string(p.token_kind) + ")");
             }
-            ACTION_table[i][p.token_kind] =
-                ("r" + std::to_string(find_rule(item)));
+            ACTION_table[i][p.token_kind] = ("r" + std::to_string(find_rule(item)));
           }
         }
       }
@@ -1832,7 +1639,7 @@ public:
       for (size_t j = 0; j < nonterminal_id_map.size(); ++j) {
         GOTO_table[i][j] = -1;
       }
-      for (auto const &[k, v] : states[i].transitions) {
+      for (const auto &[k, v] : states[i].transitions) {
         if (!k.is_terminal) {
           GOTO_table[i][nonterminal_id_map[k.value]] = v;
         }
@@ -1842,12 +1649,11 @@ public:
 
   void simulate(std::vector<uint8_t> tokens) {
 
-    std::vector<std::vector<std::pair<char, uint32_t>>> ACTION_table(
-        states.size());
+    std::vector<std::vector<std::pair<char, uint32_t>>> ACTION_table(states.size());
 
     for (size_t i = 0; i < states.size(); ++i) {
       ACTION_table[i].resize(token_id_map.size() + 1);
-      for (auto const &[k, v] : states[i].transitions) {
+      for (const auto &[k, v] : states[i].transitions) {
         if (k.is_terminal) {
           ACTION_table[i][k.token_kind] = std::make_pair('s', v);
         }
@@ -1859,37 +1665,31 @@ public:
             continue;
           }
           for (const Production &p : item.lookaheads) {
-            if (ACTION_table[i][p.token_kind] != std::pair<char, uint32_t>{} &&
-                ACTION_table[i][p.token_kind] !=
-                    std::make_pair('r', find_rule(item))) {
-              throw std::runtime_error("ACTION table conflic at (" +
-                                       std::to_string(i) + ", " +
-                                       std::to_string(p.token_kind) + ")");
+            if (ACTION_table[i][p.token_kind] != std::pair<char, uint32_t>{}
+                && ACTION_table[i][p.token_kind] != std::make_pair('r', find_rule(item))) {
+              throw std::runtime_error("ACTION table conflic at (" + std::to_string(i) + ", "
+                                       + std::to_string(p.token_kind) + ")");
             }
-            ACTION_table[i][p.token_kind] =
-                std::make_pair('r', find_rule(item));
+            ACTION_table[i][p.token_kind] = std::make_pair('r', find_rule(item));
           }
         }
       }
       for (const LRItem &item : states[i].closures) {
         if (item.eof()) {
           for (const Production &p : item.lookaheads) {
-            if (ACTION_table[i][p.token_kind] != std::pair<char, uint32_t>{} &&
-                ACTION_table[i][p.token_kind] !=
-                    std::make_pair('r', find_rule(item))) {
-              throw std::runtime_error("ACTION table conflic at (" +
-                                       std::to_string(i) + ", " +
-                                       std::to_string(p.token_kind) + ")");
+            if (ACTION_table[i][p.token_kind] != std::pair<char, uint32_t>{}
+                && ACTION_table[i][p.token_kind] != std::make_pair('r', find_rule(item))) {
+              throw std::runtime_error("ACTION table conflic at (" + std::to_string(i) + ", "
+                                       + std::to_string(p.token_kind) + ")");
             }
-            ACTION_table[i][p.token_kind] =
-                std::make_pair('r', find_rule(item));
+            ACTION_table[i][p.token_kind] = std::make_pair('r', find_rule(item));
           }
         }
       }
     }
 
     std::cout << "| State |";
-    for (auto const &[k, v] : token_id_map) {
+    for (const auto &[k, v] : token_id_map) {
       std::cout << " " << k << " |";
     }
     std::cout << std::endl << "|---|";
@@ -1900,7 +1700,7 @@ public:
 
     for (size_t i = 0; i < states.size(); ++i) {
       std::cout << "| " << i << " |";
-      for (auto const &[k, v] : token_id_map) {
+      for (const auto &[k, v] : token_id_map) {
         if (ACTION_table[i][v] != std::pair<char, uint32_t>{}) {
           std::pair<char, uint32_t> act = ACTION_table[i][v];
           std::cout << " " << act.first << act.second << " |";
@@ -1912,7 +1712,7 @@ public:
     }
 
     std::cout << "| State |";
-    for (auto const &[k, v] : nonterminal_id_map) {
+    for (const auto &[k, v] : nonterminal_id_map) {
       std::cout << " " << k << " |";
     }
     std::cout << std::endl << "|---|";
@@ -1923,7 +1723,7 @@ public:
 
     for (size_t i = 0; i < states.size(); ++i) {
       std::cout << "| " << i << " |";
-      for (auto const &[k, v] : nonterminal_id_map) {
+      for (const auto &[k, v] : nonterminal_id_map) {
         if (GOTO_table[i][v] != -1) {
           int gt = GOTO_table[i][v];
           std::cout << " " << gt << " |";
@@ -1939,8 +1739,7 @@ public:
 
     while (true) {
       int state = stack.back();
-      std::cout << "i=" << i << ":" << id_token_map[tokens[i]]
-                << "   state=" << state;
+      std::cout << "i=" << i << ":" << id_token_map[tokens[i]] << "   state=" << state;
       auto [cmd, arg] = ACTION_table[state][tokens[i]];
       std::cout << " cmd=" << cmd << std::endl;
       switch (cmd) {
@@ -1952,8 +1751,7 @@ public:
         for (size_t i = 0; i < rules[arg].pop_count; ++i) {
           stack.pop_back();
         }
-        stack.push_back(
-            GOTO_table[stack.back()][nonterminal_id_map[rules[arg].from]]);
+        stack.push_back(GOTO_table[stack.back()][nonterminal_id_map[rules[arg].from]]);
         std::cout << "Reduced " << rules[arg].from << std::endl;
         continue;
       case 'a':
@@ -1966,7 +1764,7 @@ public:
   }
 };
 
-int main(int argc, char *argv[]) {
+int main(int argc, char* argv[]) {
 
   if (argc != 5 && argc != 6) {
     exit(1);

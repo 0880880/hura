@@ -1,6 +1,6 @@
-#include <filesystem>
-
 #include "compiler.hpp"
+
+#include <filesystem>
 
 int main() {
   std::filesystem::path dir = ".";

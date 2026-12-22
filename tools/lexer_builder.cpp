@@ -1,23 +1,17 @@
-#include <cstdint>
-#include <fstream>
-#include <iostream>
-#include <llvm/IR/Instructions.h>
-#include <map>
-#include <memory>
-#include <set>
-#include <stdint.h>
-#include <string>
-#include <system_error>
-#include <vector>
-
+#include "base.h"
 #include "llvm/IR/PassManager.h"
 #include "llvm/Passes/PassBuilder.h"
 #include "llvm/Transforms/Utils/Mem2Reg.h"
+
+#include <cstdint>
+#include <fstream>
+#include <iostream>
 #include <llvm/IR/BasicBlock.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/DerivedTypes.h>
 #include <llvm/IR/Function.h>
 #include <llvm/IR/IRBuilder.h>
+#include <llvm/IR/Instructions.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
 #include <llvm/IR/Type.h>
@@ -28,15 +22,19 @@
 #include <llvm/Transforms/Scalar/JumpThreading.h>
 #include <llvm/Transforms/Scalar/SCCP.h>
 #include <llvm/Transforms/Scalar/SimplifyCFG.h>
-
-#include "base.h"
+#include <map>
+#include <memory>
+#include <set>
+#include <stdint.h>
+#include <string>
+#include <system_error>
+#include <vector>
 
 struct TokenPattern {
   std::string name;
   std::string pattern;
 
-  TokenPattern(std::string name, std::string pattern)
-      : name(name), pattern(pattern) {}
+  TokenPattern(std::string name, std::string pattern) : name(name), pattern(pattern) {}
 };
 
 struct Node {
@@ -97,14 +95,12 @@ struct Alternate : Node {
 };
 
 struct State {
-  std::map<std::optional<char>, std::vector<std::shared_ptr<State>>>
-      transitions;
+  std::map<std::optional<char>, std::vector<std::shared_ptr<State>>> transitions;
   bool is_word_boundary;
   bool is_accepting;
   std::string token_name;
 
-  void add_transition(std::optional<char> symbol,
-                      std::shared_ptr<State> state) {
+  void add_transition(std::optional<char> symbol, std::shared_ptr<State> state) {
     transitions[symbol].push_back(state);
   }
 };
@@ -120,17 +116,15 @@ struct DFAState {
   bool is_accepting;
   bool is_word_boundary;
   std::string token_name;
-  llvm::BasicBlock *pre_start;
-  llvm::BasicBlock *bb;
-  llvm::BasicBlock *body_bb;
-  llvm::PHINode *ws_i_phi;
-  llvm::PHINode *i_phi;
-  llvm::Value *i_next;
+  llvm::BasicBlock* pre_start;
+  llvm::BasicBlock* bb;
+  llvm::BasicBlock* body_bb;
+  llvm::PHINode* ws_i_phi;
+  llvm::PHINode* i_phi;
+  llvm::Value* i_next;
 };
 
-inline constexpr bool is_word_char(char c) {
-  return std::isalnum((unsigned char)c) || c == '_';
-}
+inline constexpr bool is_word_char(char c) { return std::isalnum((unsigned char)c) || c == '_'; }
 
 void epsilon_closure(const std::set<std::shared_ptr<State>> &states,
                      std::set<std::shared_ptr<State>> &out) {
@@ -151,8 +145,7 @@ void epsilon_closure(const std::set<std::shared_ptr<State>> &states,
   }
 }
 
-std::set<std::shared_ptr<State>>
-move(const std::set<std::shared_ptr<State>> &states, char ch) {
+std::set<std::shared_ptr<State>> move(const std::set<std::shared_ptr<State>> &states, char ch) {
   std::set<std::shared_ptr<State>> out;
   for (const std::shared_ptr<State> &s : states) {
     auto it = s->transitions.find(ch);
@@ -168,26 +161,22 @@ move(const std::set<std::shared_ptr<State>> &states, char ch) {
 class Cursor {
 public:
   Cursor() : str(""), idx(0) {}
+
   Cursor(std::string s) : str(std::move(s)), idx(0) {}
 
-  inline constexpr char get() const {
-    return idx < str.length() ? str[idx] : '\0';
-  }
+  inline constexpr char get() const { return idx < str.length() ? str[idx] : '\0'; }
 
   inline constexpr bool eof() const { return idx >= str.length(); }
 
   inline constexpr void operator++() {
-    if (idx < str.length())
+    if (idx < str.length()) {
       ++idx;
+    }
   }
 
-  inline constexpr bool operator==(char c) const {
-    return !eof() && str[idx] == c;
-  }
+  inline constexpr bool operator==(char c) const { return !eof() && str[idx] == c; }
 
-  inline constexpr bool operator!=(char c) const {
-    return eof() || str[idx] != c;
-  }
+  inline constexpr bool operator!=(char c) const { return eof() || str[idx] != c; }
 
 private:
   std::string str;
@@ -217,9 +206,7 @@ public:
   std::vector<TokenPattern> tokens;
   std::vector<std::string> priority;
 
-  void add(std::string name, std::string pat) {
-    tokens.emplace_back(name, pat);
-  }
+  void add(std::string name, std::string pat) { tokens.emplace_back(name, pat); }
 
   void build(const std::string out_header, std::string out_ir) {
     std::shared_ptr<State> root_start = std::make_unique<State>();
@@ -315,7 +302,7 @@ public:
     if (optimize) { // Hopcroft
       std::map<StateDetails, std::set<int>> partition_labels = {};
       std::set<std::set<int>> partitions = {};
-      for (auto const &[id, s] : dfa) {
+      for (const auto &[id, s] : dfa) {
         StateDetails det;
         det.is_accepting = s.is_accepting;
         det.is_word_boundary = s.is_word_boundary;
@@ -324,7 +311,7 @@ public:
       }
       std::set<std::set<int>> except_largest = {};
       size_t largest_size = 0;
-      for (auto const &[_, p] : partition_labels) {
+      for (const auto &[_, p] : partition_labels) {
         if (!p.empty()) {
           partitions.insert(p);
           if (p.size() > largest_size) {
@@ -332,7 +319,7 @@ public:
           }
         }
       }
-      for (auto const &[_, p] : partition_labels) {
+      for (const auto &[_, p] : partition_labels) {
         if (!p.empty()) {
           if (p.size() != largest_size) {
             except_largest.insert(p);
@@ -350,10 +337,9 @@ public:
       std::set<int> difference;
       std::vector<std::set<int>> to_insert;
 
-      std::unordered_map<int, std::unordered_map<char, std::vector<int>>>
-          rev_delta;
-      for (auto const &[src, state] : dfa) {
-        for (auto const &[symbol, target] : state.transitions) {
+      std::unordered_map<int, std::unordered_map<char, std::vector<int>>> rev_delta;
+      for (const auto &[src, state] : dfa) {
+        for (const auto &[symbol, target] : state.transitions) {
           rev_delta[target][symbol].push_back(src);
         }
       }
@@ -437,7 +423,7 @@ public:
       }
 
       dfa.clear();
-      for (auto const &[i, s] : pruned_dfa) {
+      for (const auto &[i, s] : pruned_dfa) {
         dfa[i] = s;
       }
     }
@@ -448,55 +434,48 @@ public:
 
     context = std::make_unique<llvm::LLVMContext>();
 
-    std::unique_ptr<llvm::Module> module =
-        std::make_unique<llvm::Module>("lexer", *context);
+    std::unique_ptr<llvm::Module> module = std::make_unique<llvm::Module>("lexer", *context);
 
     llvm::IRBuilder<> builder(*context);
 
     i1_type = llvm::Type::getInt1Ty(*context);
     i8_type = llvm::Type::getInt8Ty(*context);
     i64_type = llvm::Type::getInt64Ty(*context);
-    llvm::PointerType *ptr_type = llvm::PointerType::get(*context, 0);
+    llvm::PointerType* ptr_type = llvm::PointerType::get(*context, 0);
 
     { // word_lookup_table
 
-      std::vector<llvm::Constant *> chars;
+      std::vector<llvm::Constant*> chars;
       for (unsigned char c = 0; c < 255; ++c) {
-        chars.push_back(is_word_char(c)
-                            ? llvm::ConstantInt::getTrue(*context)
-                            : llvm::ConstantInt::getFalse(*context));
+        chars.push_back(is_word_char(c) ? llvm::ConstantInt::getTrue(*context)
+                                        : llvm::ConstantInt::getFalse(*context));
       }
 
-      llvm::ArrayType *table_type = llvm::ArrayType::get(i1_type, chars.size());
-      llvm::Constant *table_data = llvm::ConstantArray::get(table_type, chars);
+      llvm::ArrayType* table_type = llvm::ArrayType::get(i1_type, chars.size());
+      llvm::Constant* table_data = llvm::ConstantArray::get(table_type, chars);
 
-      word_lookup_table =
-          new llvm::GlobalVariable(*module, table_type,
-                                   true, // isConstant
-                                   llvm::GlobalVariable::PrivateLinkage,
-                                   table_data, "word_lookup_lookup");
+      word_lookup_table = new llvm::GlobalVariable(*module, table_type,
+                                                   true, // isConstant
+                                                   llvm::GlobalVariable::PrivateLinkage, table_data,
+                                                   "word_lookup_lookup");
     }
 
-    std::vector<llvm::Type *> param_types = {
-        ptr_type, i64_type, ptr_type,
-        ptr_type}; // input string, out start, out end
-    llvm::FunctionType *func_type =
-        llvm::FunctionType::get(i8_type, param_types, false);
+    std::vector<llvm::Type*> param_types
+        = {ptr_type, i64_type, ptr_type, ptr_type}; // input string, out start, out end
+    llvm::FunctionType* func_type = llvm::FunctionType::get(i8_type, param_types, false);
 
-    function = llvm::Function::Create(
-        func_type, llvm::Function::ExternalLinkage, "next_token", module.get());
+    function = llvm::Function::Create(func_type, llvm::Function::ExternalLinkage, "next_token",
+                                      module.get());
 
     f_input_ptr = function->getArg(0);
     f_input_len = function->getArg(1);
     f_out_start = function->getArg(2);
     f_out_end = function->getArg(3);
 
-    llvm::BasicBlock *entry_bb =
-        llvm::BasicBlock::Create(*context, "entry", function);
+    llvm::BasicBlock* entry_bb = llvm::BasicBlock::Create(*context, "entry", function);
     builder.SetInsertPoint(entry_bb);
 
-    accepting_kind_alloc =
-        builder.CreateAlloca(i8_type, nullptr, "last_accepting_kind");
+    accepting_kind_alloc = builder.CreateAlloca(i8_type, nullptr, "last_accepting_kind");
 
     builder.CreateStore(builder.getInt8(0), accepting_kind_alloc);
 
@@ -520,8 +499,7 @@ public:
 
     builder.SetInsertPoint(done);
 
-    llvm::Value *out =
-        builder.CreateLoad(i8_type, accepting_kind_alloc, "token_kind_out");
+    llvm::Value* out = builder.CreateLoad(i8_type, accepting_kind_alloc, "token_kind_out");
     builder.CreateRet(out);
 
     if (llvm::verifyFunction(*function, &llvm::errs())) {
@@ -549,8 +527,7 @@ public:
     FPM.addPass(llvm::SCCPPass());
     FPM.addPass(llvm::GVNPass());
 
-    llvm::ModulePassManager MPM =
-        PB.buildPerModuleDefaultPipeline(llvm::OptimizationLevel::O3);
+    llvm::ModulePassManager MPM = PB.buildPerModuleDefaultPipeline(llvm::OptimizationLevel::O3);
     MPM.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(FPM)));
 
     MPM.run(*module, MAM);
@@ -572,20 +549,20 @@ private:
   Cursor cursor;
   std::unique_ptr<llvm::LLVMContext> context;
   std::map<std::string, uint8_t> token_kind_map;
-  llvm::Function *function;
-  llvm::BasicBlock *done;
-  llvm::PHINode *done_phi;
-  llvm::Type *i1_type;
-  llvm::IntegerType *i8_type;
-  llvm::IntegerType *i64_type;
-  llvm::Value *f_input_ptr;
-  llvm::Value *f_input_len;
-  llvm::Value *f_out_start;
-  llvm::Value *f_out_end;
-  llvm::AllocaInst *accepting_kind_alloc;
-  llvm::AllocaInst *is_word_alloc;
+  llvm::Function* function;
+  llvm::BasicBlock* done;
+  llvm::PHINode* done_phi;
+  llvm::Type* i1_type;
+  llvm::IntegerType* i8_type;
+  llvm::IntegerType* i64_type;
+  llvm::Value* f_input_ptr;
+  llvm::Value* f_input_len;
+  llvm::Value* f_out_start;
+  llvm::Value* f_out_end;
+  llvm::AllocaInst* accepting_kind_alloc;
+  llvm::AllocaInst* is_word_alloc;
   std::map<int, DFAState> dfa;
-  llvm::GlobalVariable *word_lookup_table;
+  llvm::GlobalVariable* word_lookup_table;
 
   void write_header(std::string filename) {
 
@@ -601,59 +578,55 @@ private:
       return;
     }
 
-    for (auto const &[k, v] : token_kind_map) {
-      header_file << "#define TOKEN_KIND_" << k << " " << static_cast<int>(v)
-                  << std::endl;
+    for (const auto &[k, v] : token_kind_map) {
+      header_file << "#define TOKEN_KIND_" << k << " " << static_cast<int>(v) << std::endl;
     }
 
     header_file << "\n";
 
     header_file << "static const char *token_name(uint8_t kind) {\n"
                 << "switch(kind) {\n";
-    for (auto const &[k, v] : token_kind_map) {
-      header_file << "case " << static_cast<int>(v) << ": return " << "\"" << k
-                  << "\";" << std::endl;
+    for (const auto &[k, v] : token_kind_map) {
+      header_file << "case " << static_cast<int>(v) << ": return " << "\"" << k << "\";"
+                  << std::endl;
     }
     header_file << "case 1: return \"EOF\";" << std::endl;
     header_file << "default: return \"?\";" << std::endl;
     header_file << "}\n";
     header_file << "}\n\n";
 
-    header_file << "extern \"C\" uint8_t next_token(const char *text, size_t "
-                   "len, size_t "
-                   "*token_start, size_t *token_end);"
-                << std::endl;
+    header_file
+        << "extern \"C\" uint8_t next_token(const char *text, size_t " "len, size_t " "*token_start, size_t *token_end);"
+        << std::endl;
   }
 
-  void emit_ws_skip(llvm::BasicBlock *entry_bb, DFAState &state,
-                    llvm::IRBuilder<> &builder) {
-    auto *pre_start = llvm::BasicBlock::Create(*context, "pre_start", function);
-    auto *pre_body = llvm::BasicBlock::Create(*context, "pre_body", function);
-    auto *skip_ws = llvm::BasicBlock::Create(*context, "skip_ws", function);
-    auto *to_start = llvm::BasicBlock::Create(*context, "to_start", function);
-    auto *pre_eof = llvm::BasicBlock::Create(*context, "pre_eof", function);
+  void emit_ws_skip(llvm::BasicBlock* entry_bb, DFAState &state, llvm::IRBuilder<> &builder) {
+    auto* pre_start = llvm::BasicBlock::Create(*context, "pre_start", function);
+    auto* pre_body = llvm::BasicBlock::Create(*context, "pre_body", function);
+    auto* skip_ws = llvm::BasicBlock::Create(*context, "skip_ws", function);
+    auto* to_start = llvm::BasicBlock::Create(*context, "to_start", function);
+    auto* pre_eof = llvm::BasicBlock::Create(*context, "pre_eof", function);
 
     builder.SetInsertPoint(entry_bb);
     builder.CreateBr(pre_start);
 
     builder.SetInsertPoint(pre_start);
-    llvm::PHINode *ws_i = builder.CreatePHI(i64_type, 2, "ws_i");
+    llvm::PHINode* ws_i = builder.CreatePHI(i64_type, 2, "ws_i");
     ws_i->addIncoming(builder.getInt64(0), entry_bb);
-    llvm::Value *is_eof = builder.CreateICmpEQ(ws_i, f_input_len, "ws_is_eof");
+    llvm::Value* is_eof = builder.CreateICmpEQ(ws_i, f_input_len, "ws_is_eof");
     builder.CreateCondBr(is_eof, pre_eof, pre_body);
 
     builder.SetInsertPoint(pre_body);
-    llvm::Value *c_ptr = builder.CreateInBoundsGEP(i8_type, f_input_ptr, ws_i);
-    llvm::Value *c = builder.CreateLoad(i8_type, c_ptr, "ws_c");
-    llvm::SwitchInst *sw = builder.CreateSwitch(c, to_start, 4);
+    llvm::Value* c_ptr = builder.CreateInBoundsGEP(i8_type, f_input_ptr, ws_i);
+    llvm::Value* c = builder.CreateLoad(i8_type, c_ptr, "ws_c");
+    llvm::SwitchInst* sw = builder.CreateSwitch(c, to_start, 4);
     sw->addCase(builder.getInt8(' '), skip_ws);
     sw->addCase(builder.getInt8('\t'), skip_ws);
     sw->addCase(builder.getInt8('\r'), skip_ws);
     sw->addCase(builder.getInt8('\n'), skip_ws);
 
     builder.SetInsertPoint(skip_ws);
-    ws_i->addIncoming(builder.CreateAdd(ws_i, builder.getInt64(1), "ws_i.next"),
-                      skip_ws);
+    ws_i->addIncoming(builder.CreateAdd(ws_i, builder.getInt64(1), "ws_i.next"), skip_ws);
     builder.CreateBr(pre_start);
 
     builder.SetInsertPoint(to_start);
@@ -670,13 +643,12 @@ private:
   }
 
   void setup_state(DFAState &state, llvm::IRBuilder<> &builder) {
-    state.bb = llvm::BasicBlock::Create(
-        *context, "state_start_" + std::to_string(state.id), function);
+    state.bb
+        = llvm::BasicBlock::Create(*context, "state_start_" + std::to_string(state.id), function);
 
     builder.SetInsertPoint(state.bb);
 
-    state.i_phi =
-        builder.CreatePHI(i64_type, 0, "i.state_" + std::to_string(state.id));
+    state.i_phi = builder.CreatePHI(i64_type, 0, "i.state_" + std::to_string(state.id));
 
     if (state.is_accepting) {
       uint8_t token_kind_id = token_kind_map[state.token_name];
@@ -684,42 +656,38 @@ private:
       builder.CreateStore(builder.getInt8(token_kind_id), accepting_kind_alloc);
       builder.CreateStore(state.i_phi, f_out_end);
     } // } else {
-    //   builder.CreateStore(state.i_phi, f_out_start);
+    // builder.CreateStore(state.i_phi, f_out_start);
     // }
 
-    state.body_bb = llvm::BasicBlock::Create(
-        *context, "state_" + std::to_string(state.id), function);
+    state.body_bb
+        = llvm::BasicBlock::Create(*context, "state_" + std::to_string(state.id), function);
 
     done_phi->addIncoming(state.i_phi, state.bb);
-    llvm::Value *is_end =
-        builder.CreateICmpEQ(state.i_phi, f_input_len, "is_end");
+    llvm::Value* is_end = builder.CreateICmpEQ(state.i_phi, f_input_len, "is_end");
     builder.CreateCondBr(is_end, done, state.body_bb);
   }
 
   void emit_state(DFAState &state, llvm::IRBuilder<> &builder) {
     builder.SetInsertPoint(state.body_bb);
 
-    llvm::Value *c_ptr =
-        builder.CreateInBoundsGEP(i8_type, f_input_ptr, state.i_phi);
-    llvm::Value *c = builder.CreateLoad(i8_type, c_ptr, "c");
+    llvm::Value* c_ptr = builder.CreateInBoundsGEP(i8_type, f_input_ptr, state.i_phi);
+    llvm::Value* c = builder.CreateLoad(i8_type, c_ptr, "c");
 
-    llvm::Value *is_c_word = builder.CreateInBoundsGEP(
-        i1_type, word_lookup_table, c, "is_c_word_ptr");
+    llvm::Value* is_c_word
+        = builder.CreateInBoundsGEP(i1_type, word_lookup_table, c, "is_c_word_ptr");
 
     is_c_word = builder.CreateLoad(i1_type, is_c_word, "is_c_word");
 
-    llvm::Value *is_last_word =
-        builder.CreateLoad(i1_type, is_word_alloc, "is_last_word");
+    llvm::Value* is_last_word = builder.CreateLoad(i1_type, is_word_alloc, "is_last_word");
 
-    llvm::BasicBlock *on_mismatch = llvm::BasicBlock::Create(
-        *context, "mismatch_" + std::to_string(state.id), function);
+    llvm::BasicBlock* on_mismatch
+        = llvm::BasicBlock::Create(*context, "mismatch_" + std::to_string(state.id), function);
 
     if (state.is_word_boundary) {
-      llvm::Value *is_boundary =
-          builder.CreateICmpNE(is_c_word, is_last_word, "word_boundary");
+      llvm::Value* is_boundary = builder.CreateICmpNE(is_c_word, is_last_word, "word_boundary");
 
-      llvm::BasicBlock *resume = llvm::BasicBlock::Create(
-          *context, "resume" + std::to_string(state.id), function);
+      llvm::BasicBlock* resume
+          = llvm::BasicBlock::Create(*context, "resume" + std::to_string(state.id), function);
       builder.CreateCondBr(is_boundary, resume, on_mismatch);
       builder.SetInsertPoint(resume);
       state.body_bb = resume;
@@ -727,8 +695,7 @@ private:
 
     builder.CreateStore(is_c_word, is_word_alloc);
 
-    state.i_next =
-        builder.CreateAdd(state.i_phi, builder.getInt64(1), "i.next");
+    state.i_next = builder.CreateAdd(state.i_phi, builder.getInt64(1), "i.next");
 
     builder.SetInsertPoint(on_mismatch);
     done_phi->addIncoming(state.i_phi, on_mismatch);
@@ -736,17 +703,14 @@ private:
 
     builder.SetInsertPoint(state.body_bb);
 
-    llvm::SwitchInst *sw =
-        builder.CreateSwitch(c, on_mismatch, state.transitions.size());
+    llvm::SwitchInst* sw = builder.CreateSwitch(c, on_mismatch, state.transitions.size());
 
     for (const auto &[chr, id] : state.transitions) {
       DFAState &target = dfa.at(id);
 
-      llvm::BasicBlock *case_bb =
-          llvm::BasicBlock::Create(*context,
-                                   "case_" + std::to_string(state.id) + "_to_" +
-                                       std::to_string(target.id),
-                                   function);
+      llvm::BasicBlock* case_bb = llvm::BasicBlock::Create(
+          *context, "case_" + std::to_string(state.id) + "_to_" + std::to_string(target.id),
+          function);
 
       builder.SetInsertPoint(case_bb);
       builder.CreateBr(target.bb);
@@ -757,8 +721,7 @@ private:
   }
 
   Fragment build_nfa(std::shared_ptr<Node> node) {
-    if (std::shared_ptr<Literal> literal =
-            std::dynamic_pointer_cast<Literal>(node)) {
+    if (std::shared_ptr<Literal> literal = std::dynamic_pointer_cast<Literal>(node)) {
       std::shared_ptr<State> start = std::make_shared<State>();
       std::shared_ptr<State> end = std::make_shared<State>();
       if (literal->escaped) {
@@ -784,24 +747,21 @@ private:
         start->add_transition(literal->ch, end);
       }
       return Fragment(start, {end});
-    } else if (std::shared_ptr<Set> set =
-                   std::dynamic_pointer_cast<Set>(node)) {
+    } else if (std::shared_ptr<Set> set = std::dynamic_pointer_cast<Set>(node)) {
       std::shared_ptr<State> start = std::make_shared<State>();
       std::shared_ptr<State> end = std::make_shared<State>();
       for (char ch : set->chars) {
         start->add_transition(ch, end);
       }
       return Fragment(start, {end});
-    } else if (std::shared_ptr<Concatenate> concat =
-                   std::dynamic_pointer_cast<Concatenate>(node)) {
+    } else if (std::shared_ptr<Concatenate> concat = std::dynamic_pointer_cast<Concatenate>(node)) {
       Fragment left = build_nfa(concat->a);
       Fragment right = build_nfa(concat->b);
       for (std::shared_ptr<State> s : left.acceptings) {
         s->add_transition(std::nullopt, right.start);
       }
       return Fragment(left.start, right.acceptings);
-    } else if (std::shared_ptr<Alternate> concat =
-                   std::dynamic_pointer_cast<Alternate>(node)) {
+    } else if (std::shared_ptr<Alternate> concat = std::dynamic_pointer_cast<Alternate>(node)) {
       Fragment left = build_nfa(concat->a);
       Fragment right = build_nfa(concat->b);
 
@@ -818,8 +778,7 @@ private:
         s->add_transition(std::nullopt, end);
       }
       return Fragment(start, {end});
-    } else if (std::shared_ptr<Star> star =
-                   std::dynamic_pointer_cast<Star>(node)) {
+    } else if (std::shared_ptr<Star> star = std::dynamic_pointer_cast<Star>(node)) {
       Fragment inner = build_nfa(star->inner);
 
       std::shared_ptr<State> start = std::make_shared<State>();
@@ -833,8 +792,7 @@ private:
         s->add_transition(std::nullopt, end);
       }
       return Fragment(start, {end});
-    } else if (std::shared_ptr<Plus> plus =
-                   std::dynamic_pointer_cast<Plus>(node)) {
+    } else if (std::shared_ptr<Plus> plus = std::dynamic_pointer_cast<Plus>(node)) {
       Fragment inner = build_nfa(plus->inner);
 
       std::shared_ptr<State> end = std::make_shared<State>();
@@ -844,8 +802,7 @@ private:
         s->add_transition(std::nullopt, end);
       }
       return Fragment(inner.start, {end});
-    } else if (std::shared_ptr<Question> question =
-                   std::dynamic_pointer_cast<Question>(node)) {
+    } else if (std::shared_ptr<Question> question = std::dynamic_pointer_cast<Question>(node)) {
       Fragment inner = build_nfa(question->inner);
 
       std::shared_ptr<State> start = std::make_shared<State>();
@@ -989,7 +946,7 @@ static std::vector<std::string> split_by_string(const std::string &str,
   return tokens;
 }
 
-int main(int argc, char *argv[]) {
+int main(int argc, char* argv[]) {
 
   if (argc != 4) {
     exit(1);
@@ -1017,8 +974,7 @@ int main(int argc, char *argv[]) {
       return 1;
     }
 
-    std::cout << "Adding \"" << parts[0] << "\" *= \\" << parts[1] << "\\"
-              << std::endl;
+    std::cout << "Adding \"" << parts[0] << "\" *= \\" << parts[1] << "\\" << std::endl;
     lb.add(parts[0], parts[1]);
   }
 

@@ -1,12 +1,12 @@
 #pragma once
 
 #include "export.hpp"
+
 #include <filesystem>
+#include <mio/mmap.hpp>
 #include <stdint.h>
 #include <string_view>
 #include <vector>
-
-#include <mio/mmap.hpp>
 
 struct Import {
   std::string_view lib;
@@ -27,19 +27,17 @@ public:
   std::vector<Import> imports = {};
 
   std::vector<uint8_t> tokens_kind;
-  std::vector<const char *> tokens_ptr;
+  std::vector<const char*> tokens_ptr;
   std::vector<size_t> tokens_len;
 
   Module(const Module &) = delete;
   Module &operator=(const Module &) = delete;
 
-  Module(Module &&other) noexcept
-      : starts(std::move(other.starts)), mm(std::move(other.mm)), id(other.id),
-        path(std::move(other.path)), view(other.view),
-        exports(std::move(other.exports)), imports(std::move(other.imports)),
-        tokens_kind(std::move(other.tokens_kind)),
-        tokens_ptr(std::move(other.tokens_ptr)),
-        tokens_len(std::move(other.tokens_len)) {}
+  Module(Module &&other) noexcept :
+      starts(std::move(other.starts)), mm(std::move(other.mm)), id(other.id),
+      path(std::move(other.path)), view(other.view), exports(std::move(other.exports)),
+      imports(std::move(other.imports)), tokens_kind(std::move(other.tokens_kind)),
+      tokens_ptr(std::move(other.tokens_ptr)), tokens_len(std::move(other.tokens_len)) {}
 
   Module(uint32_t id, std::filesystem::path &path) : id(id), path(path) {
     std::error_code ec;
@@ -61,8 +59,7 @@ public:
         starts.push_back(static_cast<std::streamoff>(i + 1));
       }
     }
-    if (!starts.empty() &&
-        starts.back() == static_cast<std::streamoff>(view.size())) {
+    if (!starts.empty() && starts.back() == static_cast<std::streamoff>(view.size())) {
       starts.pop_back();
     }
   }

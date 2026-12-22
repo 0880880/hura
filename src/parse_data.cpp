@@ -20,9 +20,9 @@ constexpr inline uint64_t parse_u64(std::string_view s) {
 }
 
 TypeRef parse_type(Module &mod, const Parser::TypeNode &node) {
-  if (auto *normal = node.try_as<Parser::Type_normalNode>()) {
+  if (auto* normal = node.try_as<Parser::Type_normalNode>()) {
     TypeRef t;
-    if (auto *builtin = normal->base().try_as<Parser::TypeBase_builtinNode>()) {
+    if (auto* builtin = normal->base().try_as<Parser::TypeBase_builtinNode>()) {
       std::string_view s = substr(mod, builtin->get());
       if (s == "u8") {
         t = types().make_primitive(Type::Kind::U8);
@@ -49,26 +49,21 @@ TypeRef parse_type(Module &mod, const Parser::TypeNode &node) {
       } else {
         throw std::runtime_error("Void not handled.");
       }
-    } else if (auto *usertype =
-                   normal->base().try_as<Parser::TypeBase_usertypeNode>()) {
-      types().make_struct(
-          decls().find(mod.id, strings().intern(substr(mod, usertype))));
+    } else if (auto* usertype = normal->base().try_as<Parser::TypeBase_usertypeNode>()) {
+      types().make_struct(decls().find(mod.id, strings().intern(substr(mod, usertype))));
     }
-    const Parser::TypeSuffixNode *suffix = &normal->suffix();
-    while (suffix != nullptr &&
-           suffix->kind() != Parser::TypeSuffixKind::EPSILON) {
-      if (auto *ptr = suffix->try_as<Parser::TypeSuffix_ptr_typeNode>()) {
+    const Parser::TypeSuffixNode* suffix = &normal->suffix();
+    while (suffix != nullptr && suffix->kind() != Parser::TypeSuffixKind::EPSILON) {
+      if (auto* ptr = suffix->try_as<Parser::TypeSuffix_ptr_typeNode>()) {
         t = types().make_pointer(t);
         suffix = &ptr->next();
-      } else if (auto *ref =
-                     suffix->try_as<Parser::TypeSuffix_ref_typeNode>()) {
+      } else if (auto* ref = suffix->try_as<Parser::TypeSuffix_ref_typeNode>()) {
         t = types().make_reference(t);
         suffix = &ref->next();
       } else if (suffix->try_as<Parser::TypeSuffix_slice_typeNode>()) {
         t = types().make_slice(t);
         suffix = &ref->next();
-      } else if (auto *array =
-                     suffix->try_as<Parser::TypeSuffix_array_typeNode>()) {
+      } else if (auto* array = suffix->try_as<Parser::TypeSuffix_array_typeNode>()) {
         t = types().make_array(t, parse_u64(substr(mod, array->size())));
         suffix = &ref->next();
       } else if (suffix->kind() == Parser::TypeSuffixKind::NULLABLE_TYPE) {

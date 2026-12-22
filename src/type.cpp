@@ -45,10 +45,8 @@ TypeRef TypeInterner::intern(const Type &candidate) {
   n.type = candidate;
 
   if (!candidate.params.empty()) {
-    n.params_storage =
-        std::make_unique<const Type *[]>(candidate.params.size());
-    std::copy(candidate.params.begin(), candidate.params.end(),
-              n.params_storage.get());
+    n.params_storage = std::make_unique<const Type*[]>(candidate.params.size());
+    std::copy(candidate.params.begin(), candidate.params.end(), n.params_storage.get());
     n.type.params = {n.params_storage.get(), candidate.params.size()};
   }
 
@@ -56,9 +54,8 @@ TypeRef TypeInterner::intern(const Type &candidate) {
   return &n.type;
 }
 
-TypeRef TypeInterner::make_primitive(Type::Kind k) {
-  return intern({.kind = k});
-}
+TypeRef TypeInterner::make_primitive(Type::Kind k) { return intern({.kind = k}); }
+
 TypeRef TypeInterner::make_nullable(TypeRef inner) {
   return intern({.kind = Type::Kind::Nullable, .inner = inner});
 }
@@ -79,20 +76,17 @@ TypeRef TypeInterner::make_array(TypeRef elem, uint64_t len) {
   return intern({.kind = Type::Kind::Array, .payload = len, .inner = elem});
 }
 
-TypeRef TypeInterner::make_func(TypeRef ret,
-                                std::span<const Type *const> params) {
+TypeRef TypeInterner::make_func(TypeRef ret, std::span<const Type* const> params) {
   return intern({.kind = Type::Kind::Func, .inner = ret, .params = params});
 }
 
-TypeRef
-TypeInterner::make_generic_func(TypeRef ret,
-                                std::span<const Type *const> generic_params,
-                                std::span<const Type *const> params) {
-  std::vector<const Type *> out;
+TypeRef TypeInterner::make_generic_func(TypeRef ret, std::span<const Type* const> generic_params,
+                                        std::span<const Type* const> params) {
+  std::vector<const Type*> out;
   out.reserve(generic_params.size() + params.size());
   out.insert(out.end(), generic_params.begin(), generic_params.end());
   out.insert(out.end(), params.begin(), params.end());
-  std::span<const Type *const> p = {out};
+  std::span<const Type* const> p = {out};
   return intern({.kind = Type::Kind::GenericFunc,
                  .payload = generic_params.size(),
                  .inner = ret,
@@ -100,21 +94,21 @@ TypeInterner::make_generic_func(TypeRef ret,
 }
 
 TypeRef TypeInterner::make_intrinsic(Intrinsic i, TypeRef ret,
-                                     std::span<const Type *const> params) {
+                                     std::span<const Type* const> params) {
   return intern({.kind = Type::Kind::Func,
                  .payload = static_cast<uint64_t>(i),
                  .inner = ret,
                  .params = params});
 }
 
-TypeRef TypeInterner::make_generic_intrinsic(
-    Intrinsic i, TypeRef ret, std::span<const Type *const> generic_params,
-    std::span<const Type *const> params) {
-  std::vector<const Type *> out;
+TypeRef TypeInterner::make_generic_intrinsic(Intrinsic i, TypeRef ret,
+                                             std::span<const Type* const> generic_params,
+                                             std::span<const Type* const> params) {
+  std::vector<const Type*> out;
   out.reserve(generic_params.size() + params.size());
   out.insert(out.end(), generic_params.begin(), generic_params.end());
   out.insert(out.end(), params.begin(), params.end());
-  std::span<const Type *const> p = {out};
+  std::span<const Type* const> p = {out};
   return intern({.kind = Type::Kind::GenericFunc,
                  .payload = static_cast<uint64_t>(i),
                  .inner = ret,
@@ -129,19 +123,15 @@ TypeRef TypeInterner::make_var(Symbol symbol) {
   return intern({.kind = Type::Kind::TypeVar, .payload = symbol});
 }
 
-TypeRef TypeInterner::make_struct(DeclId id,
-                                  std::span<const Type *const> generic_args) {
-  return intern({.kind = Type::Kind::Struct,
-                 .payload = id.value(),
-                 .params = generic_args});
+TypeRef TypeInterner::make_struct(DeclId id, std::span<const Type* const> generic_args) {
+  return intern({.kind = Type::Kind::Struct, .payload = id.value(), .params = generic_args});
 }
 
 TypeRef TypeInterner::make_enum(DeclId id) {
   return intern({.kind = Type::Kind::Enum, .payload = id.value()});
 }
 
-DeclId DeclTable::declare(uint32_t module_id, UserTypeDecl::Kind k,
-                          Symbol name) {
+DeclId DeclTable::declare(uint32_t module_id, UserTypeDecl::Kind k, Symbol name) {
   std::unique_lock l(mu);
 
   auto [first, last] = by_name.equal_range(name);
@@ -154,8 +144,8 @@ DeclId DeclTable::declare(uint32_t module_id, UserTypeDecl::Kind k,
 
   DeclId id{module_id, static_cast<LocalDeclId>(decls.size())};
   decls[module_id].emplace_back(UserTypeDecl{
-      .kind = k,
-      .name = name,
+    .kind = k,
+    .name = name,
   });
 
   by_name.emplace(name, id);

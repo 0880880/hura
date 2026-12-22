@@ -2,6 +2,7 @@
 
 #include "parser.h"
 #include "type.hpp"
+
 #include <cstdint>
 #include <string>
 #include <variant>
@@ -54,6 +55,6 @@ struct Export {
   Kind kind;
   std::variant<FunctionExport, StructExport, EnumExport> data;
 
-  Export(Kind k, std::variant<FunctionExport, StructExport, EnumExport> d)
-      : kind(k), data(std::move(d)) {}
+  Export(Kind k, std::variant<FunctionExport, StructExport, EnumExport> d) :
+      kind(k), data(std::move(d)) {}
 };

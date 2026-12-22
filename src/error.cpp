@@ -1,12 +1,12 @@
 #include "error.hpp"
+
 #include "lexer.h"
 #include "parser.h"
 
 #include <iostream>
 
-void parser_throw(ParserErrorKind error_kind, size_t position,
-                  uint8_t offending_token, uint8_t *expected,
-                  size_t expected_size) {
+void parser_throw(ParserErrorKind error_kind, size_t position, uint8_t offending_token,
+                  uint8_t* expected, size_t expected_size) {
   std::string exp = "";
   switch (error_kind) {
   case ParserErrorKind::_EOF:
@@ -19,9 +19,8 @@ void parser_throw(ParserErrorKind error_kind, size_t position,
       }
       exp += kind_name(expected[i]);
     }
-    std::cout << "Expected \"" << exp << "\" got \""
-              << token_name(offending_token) << "\" at " << position
-              << " instead.";
+    std::cout << "Expected \"" << exp << "\" got \"" << token_name(offending_token) << "\" at "
+              << position << " instead.";
     break;
   case ParserErrorKind::OTHER:
     std::cout << "Internal parser error.";

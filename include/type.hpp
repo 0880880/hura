@@ -1,6 +1,7 @@
 #pragma once
 
 #include "parser.h"
+
 #include <array>
 #include <cstdint>
 #include <deque>
@@ -73,23 +74,21 @@ struct Type {
 
   Kind kind;
   uint64_t payload = 0;
-  const Type *inner = nullptr;
-  std::span<const Type *const> params{};
+  const Type* inner = nullptr;
+  std::span<const Type* const> params{};
   bool is_intrinsic = false;
 
   bool is(Kind k) const { return kind == k; }
 };
 
-using TypeRef = const Type *;
+using TypeRef = const Type*;
 
 struct TypeThing {
   TypeRef t;
   bool is_lvalue;
 };
 
-inline TypeThing to_tthing(TypeRef t, bool lvalue = false) {
-  return {t, lvalue};
-}
+inline TypeThing to_tthing(TypeRef t, bool lvalue = false) { return {t, lvalue}; }
 
 namespace detail {
 constexpr uint64_t P1 = 0x9E3779B185EBCA87ULL;
@@ -125,42 +124,46 @@ inline uint64_t hash_type(const Type &t) {
   h = merge(h, static_cast<uint64_t>(t.kind));
   h = merge(h, t.payload);
   h = merge(h, reinterpret_cast<uintptr_t>(t.inner));
-  for (const Type *p : t.params)
+  for (const Type* p : t.params) {
     h = merge(h, reinterpret_cast<uintptr_t>(p));
+  }
   h += 8 * (2 + t.params.size());
   return avalanche(h);
 }
 
 inline bool type_eq(const Type &a, const Type &b) {
-  return a.kind == b.kind && a.payload == b.payload && a.inner == b.inner &&
-         std::equal(a.params.begin(), a.params.end(), b.params.begin(),
-                    b.params.end());
+  return a.kind == b.kind && a.payload == b.payload && a.inner == b.inner
+      && std::equal(a.params.begin(), a.params.end(), b.params.begin(), b.params.end());
 }
 
 struct PtrHash {
-  size_t operator()(const Type *t) const { return hash_type(*t); }
+  size_t operator()(const Type* t) const { return hash_type(*t); }
 };
+
 struct PtrEq {
-  bool operator()(const Type *a, const Type *b) const {
-    return type_eq(*a, *b);
-  }
+  bool operator()(const Type* a, const Type* b) const { return type_eq(*a, *b); }
 };
 
 } // namespace detail
 
-enum class Intrinsic : uint64_t { ptrcast, bitcast, trunc, cast };
+enum class Intrinsic : uint64_t {
+  ptrcast,
+  bitcast,
+  trunc,
+  cast
+};
 
 class TypeInterner {
   static constexpr size_t kShards = 64; // power of 2
 
   struct Node {
     Type type;
-    std::unique_ptr<const Type *[]> params_storage;
+    std::unique_ptr<const Type*[]> params_storage;
   };
 
   struct Shard {
     std::shared_mutex mutex;
-    std::unordered_set<const Type *, detail::PtrHash, detail::PtrEq> set;
+    std::unordered_set<const Type*, detail::PtrHash, detail::PtrEq> set;
     std::deque<Node> nodes;
   };
 
@@ -181,25 +184,22 @@ public:
 
   TypeRef make_array(TypeRef elem, uint64_t len);
 
-  TypeRef make_func(TypeRef ret, std::span<const Type *const> params);
+  TypeRef make_func(TypeRef ret, std::span<const Type* const> params);
 
-  TypeRef make_generic_func(TypeRef ret,
-                            std::span<const Type *const> generic_params,
-                            std::span<const Type *const> params);
+  TypeRef make_generic_func(TypeRef ret, std::span<const Type* const> generic_params,
+                            std::span<const Type* const> params);
 
-  TypeRef make_intrinsic(Intrinsic intrinsic, TypeRef ret,
-                         std::span<const Type *const> params);
+  TypeRef make_intrinsic(Intrinsic intrinsic, TypeRef ret, std::span<const Type* const> params);
 
   TypeRef make_generic_intrinsic(Intrinsic intrinsic, TypeRef ret,
-                                 std::span<const Type *const> generic_params,
-                                 std::span<const Type *const> params);
+                                 std::span<const Type* const> generic_params,
+                                 std::span<const Type* const> params);
 
   TypeRef make_meta(TypeRef inner);
 
   TypeRef make_var(Symbol symbol);
 
-  TypeRef make_struct(DeclId id,
-                      std::span<const Type *const> generic_args = {});
+  TypeRef make_struct(DeclId id, std::span<const Type* const> generic_args = {});
 
   TypeRef make_enum(DeclId id);
 };
@@ -226,7 +226,10 @@ struct Method {
 };
 
 struct UserTypeDecl {
-  enum class Kind : uint8_t { Struct, Enum } kind;
+  enum class Kind : uint8_t {
+    Struct,
+    Enum
+  } kind;
   Symbol name;
   std::vector<Field> fields = {};
   std::vector<Method> methods = {};
@@ -259,16 +262,16 @@ public:
 };
 
 inline TypeInterner &types() {
-  static TypeInterner *inst = new TypeInterner;
+  static TypeInterner* inst = new TypeInterner;
   return *inst;
 }
 
 inline DeclTable &decls() {
-  static DeclTable *inst = new DeclTable;
+  static DeclTable* inst = new DeclTable;
   return *inst;
 }
 
 inline StringInterner &strings() {
-  static StringInterner *inst = new StringInterner;
+  static StringInterner* inst = new StringInterner;
   return *inst;
 }

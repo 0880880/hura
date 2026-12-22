@@ -1,0 +1,109 @@
+
+BasedOnStyle: LLVM
+Language: Cpp
+Standard: c++23
+
+# Indentation
+IndentWidth: 2
+TabWidth: 2
+UseTab: Never
+ContinuationIndentWidth: 4
+ColumnLimit: 100
+
+# Braces
+BreakBeforeBraces: Attach
+AllowShortFunctionsOnASingleLine: All
+AllowShortLambdasOnASingleLine: All
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortEnumsOnASingleLine: false
+InsertBraces: true
+SpaceInEmptyBraces: Never
+
+# Parentheses and brackets
+SpaceBeforeParens: Custom
+SpaceBeforeParensOptions:
+  AfterControlStatements: true
+  AfterForeachMacros: false
+  AfterFunctionDeclarationName: false
+  AfterFunctionDefinitionName: false
+  AfterIfMacros: false
+  AfterNot: false
+  BeforeNonEmptyParentheses: false
+
+SpacesInParens: Never
+SpacesInSquareBrackets: false
+SpaceBeforeSquareBrackets: false
+SpacesInAngles: Never
+
+# Initializer lists
+Cpp11BracedListStyle: true
+SpaceBeforeCpp11BracedList: false
+BracedInitializerIndentWidth: 2
+
+# Pointers and references
+DerivePointerAlignment: false
+PointerAlignment: Left
+ReferenceAlignment: Right
+QualifierAlignment: Left
+
+# Line breaking
+AlignAfterOpenBracket: true
+BinPackArguments: true
+BinPackParameters: true
+BreakBeforeBinaryOperators: All
+AlignOperands: DontAlign
+
+BreakConstructorInitializers: AfterColon
+ConstructorInitializerIndentWidth: 4
+BreakInheritanceList: BeforeComma
+
+BreakAfterAttributes: Never
+BreakAdjacentStringLiterals: false
+BreakStringLiterals: false
+
+# Classes and structs
+AccessModifierOffset: -2
+IndentCaseLabels: false
+IndentCaseBlocks: false
+AlignArrayOfStructures: None
+
+# Namespaces
+NamespaceIndentation: None
+CompactNamespaces: true
+FixNamespaceComments: true
+
+# Preprocessor
+IndentPPDirectives: None
+
+# Includes
+SortIncludes: CaseSensitive
+IncludeBlocks: Regroup
+
+IncludeCategories:
+  - Regex: '^".*"'
+    Priority: 1
+  - Regex: '^<.*>'
+    Priority: 2
+
+# Comments
+ReflowComments: true
+AlignTrailingComments: Always
+
+SpacesInLineCommentPrefix:
+  Minimum: 1
+  Maximum: 1
+
+# Blank lines
+SeparateDefinitionBlocks: Always
+MaxEmptyLinesToKeep: 1
+
+# Spacing
+SpaceBeforeAssignmentOperators: true
+SpaceBeforeCtorInitializerColon: true
+SpaceBeforeInheritanceColon: true
+SpaceBeforeRangeBasedForLoopColon: true
+SpacesInContainerLiterals: false
+
+# Line endings
+LineEnding: LF
