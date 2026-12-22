@@ -24,7 +24,7 @@ FunctionExport::FunctionExport(Module &mod,
                 std::string(substr(mod, errors->more().error().error_code()))));
             errors = &errors->more().errors();
           } else {
-            return_errors.push_back(strings.intern(
+            return_errors.push_back(strings().intern(
                 std::string(substr(mod, errors->_error().get().error_code()))));
             errors = nullptr;
           }

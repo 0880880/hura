@@ -591,7 +591,7 @@ private:
                        "        if (alt_idx != T::KIND) {\n"
                        "            return nullptr;\n"
                        "        }\n"
-                       "        return static_cast<const T*>(static_cast<const "
+                       "        return static_cast<T*>(static_cast<"
                        "Node *>(this));\n"
                        "    }\n";
       } else {

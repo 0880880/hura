@@ -51,9 +51,8 @@ TypeRef parse_type(Module &mod, const Parser::TypeNode &node) {
       }
     } else if (auto *usertype =
                    normal->base().try_as<Parser::TypeBase_usertypeNode>()) {
-      types().make_user(
-          {.mod = mod.id,
-           .local = mod.decls.find(strings().intern(substr(mod, usertype)))});
+      types().make_struct(
+          decls().find(mod.id, strings().intern(substr(mod, usertype))));
     }
     const Parser::TypeSuffixNode *suffix = &normal->suffix();
     while (suffix != nullptr &&
