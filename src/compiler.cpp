@@ -197,7 +197,7 @@ void create_builtin_decls() {
                                .is_public = false});
     str.fields.push_back(Field{.name = strings().intern("length"),
                                .type = types().make_primitive(Type::Kind::U64),
-                               .offset = 16,
+                               .offset = 8,
                                .is_public = true});
     str.size = 16;
     str.align = 8;
