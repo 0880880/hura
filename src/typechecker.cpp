@@ -443,7 +443,7 @@ TypeThing postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
     return out;
   } else if (auto* generic = postfix.try_as<Parser::PostfixExpr_genericNode>()) {
     TypeThing func_type = postfix_type(ctx, generic->expr());
-    assert_type(func_type.t, "Cannot call function with <>", Type::Kind::Func);
+    assert_type_ne(func_type.t, "Cannot call function with <>", Type::Kind::Func);
     assert_type(func_type.t, "Expression is not a generic function", Type::Kind::GenericFunc);
     Parser::ArgsOptNode* args_opt = &call->args();
     std::vector<TypeRef> params;
