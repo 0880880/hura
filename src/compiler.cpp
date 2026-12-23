@@ -174,7 +174,7 @@ void process(std::latch &sync) {
 void create_builtin_decls() {
   { // str
     DeclId id = decls().declare(GLOBAL_DECL, UserTypeDecl::Kind::Struct, strings().intern("str"));
-    UserTypeDecl str = decls().get(id);
+    UserTypeDecl &str = decls().get(id);
     str.fields.push_back(Field{.name = strings().intern("buffer"),
                                .type = types().make_pointer(types().make_primitive(Type::Kind::U8)),
                                .offset = 0,
@@ -190,7 +190,7 @@ void create_builtin_decls() {
   { // string
     DeclId id
         = decls().declare(GLOBAL_DECL, UserTypeDecl::Kind::Struct, strings().intern("string"));
-    UserTypeDecl str = decls().get(id);
+    UserTypeDecl &str = decls().get(id);
     str.fields.push_back(Field{.name = strings().intern("buffer"),
                                .type = types().make_pointer(types().make_primitive(Type::Kind::U8)),
                                .offset = 0,
