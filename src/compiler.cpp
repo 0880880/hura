@@ -184,7 +184,7 @@ void create_builtin_decls() {
                                .offset = 8,
                                .is_public = true});
     str.size = 16;
-    str.align = 16;
+    str.align = 8;
     str.complete = true;
   } // str
   { // string
@@ -200,7 +200,7 @@ void create_builtin_decls() {
                                .offset = 16,
                                .is_public = true});
     str.size = 16;
-    str.align = 16;
+    str.align = 8;
     str.complete = true;
   } // string
 }
