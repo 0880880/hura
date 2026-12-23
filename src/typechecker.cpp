@@ -445,7 +445,7 @@ TypeThing postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
     TypeThing func_type = postfix_type(ctx, generic->expr());
     assert_type_ne(func_type.t, "Cannot call function with <>", Type::Kind::Func);
     assert_type(func_type.t, "Expression is not a generic function", Type::Kind::GenericFunc);
-    Parser::ArgsOptNode* args_opt = &call->args();
+    Parser::ArgsOptNode* args_opt = &generic->args();
     std::vector<TypeRef> params;
     if (args_opt->kind() == Parser::ArgsOptKind::HAS) {
       Parser::ArgsNode* args = &args_opt->has().args();
@@ -473,19 +473,30 @@ TypeThing postfix_type(TCContext &ctx, Parser::PostfixExprNode &postfix) {
         }
       }
     }
+    size_t n_generics = func_type.t->payload;
+    if (func_type.t->is_intrinsic) {
+      switch (func_type.t->payload) {
+      case static_cast<uint64_t>(Intrinsic::ptrcast):
+      case static_cast<uint64_t>(Intrinsic::bitcast):
+      case static_cast<uint64_t>(Intrinsic::trunc):
+      case static_cast<uint64_t>(Intrinsic::cast):
+        n_generics = 2;
+      default:
+        throw std::runtime_error("Invalid call to intrinsic");
+      }
+    }
     std::map<Symbol, TypeRef> substitution_map;
     bool end = false;
     for (size_t i = params.size() - 1; i >= 0; --i) {
       size_t j = params.size() - 1 - i;
-      bool inferred
-          = unify(func_type.t->params[func_type.t->payload + j], params[i], substitution_map);
+      bool inferred = unify(func_type.t->params[n_generics + j], params[i], substitution_map);
       if (!inferred && !end) {
         end = true;
       } else if (inferred && end) {
         throw std::runtime_error("Mixing generics is not valid");
       }
     }
-    if (func_type.t->payload != types.size() + substitution_map.size()) {
+    if (n_generics != types.size() + substitution_map.size()) {
       throw std::runtime_error(
           "Generic function call expected N generic " "arguments but got M instead.");
     }
