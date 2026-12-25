@@ -2,6 +2,8 @@
 
 - Type Checker
   - String type
+    - Create string methods
+  - Handle operators and constructors
   - intrinsics
   - If, For, While
   - Return, Break, ...
